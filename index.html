@@ -285,8 +285,10 @@ async function loadIndex(force){
 
 // ------------------------------------------------------------------ search UI (same logic as the archive's index page)
 function terms(q){ var out=[], m, re=/"([^"]+)"|(\S+)/g; while((m=re.exec(q))) out.push((m[1]||m[2]).toLowerCase()); return out; }
+var WCH=/[\p{L}\p{N}'’]/u;
+function wfind(low, t){ if(!t) return -1; var p=low.indexOf(t); if(!WCH.test(t.charAt(0))) return p; while(p>=0){ if(p===0||!WCH.test(low.charAt(p-1))) return p; p=low.indexOf(t,p+1); } return -1; }
 function dateVal(id, end){ var v=$(id).value; if(!v) return null; var p=v.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); if(end) d.setDate(d.getDate()+1); return d.getTime()/1000; }
-function inConv(i, t){ var c=CONV[i]; if(c.hay.indexOf(t)>=0) return true; if(/^[\d\s()+.\-]+$/.test(t)){ var d=t.replace(/\D/g,''); if(d.length>=3&&c.dig.indexOf(d)>=0) return true; } return false; }
+function inConv(i, t){ var c=CONV[i]; if(wfind(c.hay,t)>=0) return true; if(/^[\d\s()+.\-]+$/.test(t)){ var d=t.replace(/\D/g,''); if(d.length>=3&&c.dig.indexOf(d)>=0) return true; } return false; }
 function pager(box, total, first, step, rowHtml, moreBox, after){
   var shown=0; box.innerHTML=''; moreBox=moreBox||box;
   function more(n){
@@ -301,7 +303,7 @@ function pager(box, total, first, step, rowHtml, moreBox, after){
 }
 function snippet(text, low, ts){
   var pos=-1, len=0;
-  for(var i=0;i<ts.length;i++){ var p=low.indexOf(ts[i]); if(p>=0&&(pos<0||p<pos)){ pos=p; len=ts[i].length; } }
+  for(var i=0;i<ts.length;i++){ var p=wfind(low,ts[i]); if(p>=0&&(pos<0||p<pos)){ pos=p; len=ts[i].length; } }
   if(pos<0) return esc(text.slice(0,180))+(text.length>180?'…':'');
   var a=Math.max(0,pos-70), b=Math.min(text.length,pos+len+110);
   return (a>0?'…':'')+esc(text.slice(a,pos))+'<mark>'+esc(text.slice(pos,pos+len))+'</mark>'+esc(text.slice(pos+len,b))+(b<text.length?'…':'');
@@ -339,7 +341,7 @@ function update(){
       if(t&&r[2]>=t) continue;
       if(ts.length){
         var low=r[5], inText=0, good=true;
-        for(k=0;k<ts.length;k++){ if(low.indexOf(ts[k])>=0) inText++; else if(!inConv(r[0],ts[k])){ good=false; break; } }
+        for(k=0;k<ts.length;k++){ if(wfind(low,ts[k])>=0) inText++; else if(!inConv(r[0],ts[k])){ good=false; break; } }
         if(!good) continue;
         if(!inText&&!(f||t)) continue;
       }
@@ -360,7 +362,7 @@ function update(){
       var m=mr[i];
       if(f&&m[2]<f) continue;
       if(t&&m[2]>=t) continue;
-      if(ts.length&&!cm[m[0]]){ var nm=m[5].toLowerCase(), all=true; for(k=0;k<ts.length;k++){ if(nm.indexOf(ts[k])<0){ all=false; break; } } if(!all) continue; }
+      if(ts.length&&!cm[m[0]]){ var nm=m[5].toLowerCase(), all=true; for(k=0;k<ts.length;k++){ if(wfind(nm,ts[k])<0){ all=false; break; } } if(!all) continue; }
       MEDIA_HITS.push(m);
     }
   }
@@ -482,7 +484,7 @@ function cqRun(){
   CV.chunks.forEach(function(ch,ci){ ch.nodes.forEach(function(n){
     if(!n.classList||!n.classList.contains('m')) return;
     var txt=cqText(n), low=txt.toLowerCase();
-    for(var i=0;i<ts.length;i++) if(low.indexOf(ts[i])<0) return;
+    for(var i=0;i<ts.length;i++) if(wfind(low,ts[i])<0) return;
     var t=n.querySelector('.t'), s=n.querySelector('.s');
     CQ.hits.push({c:ci, id:n.id, when:t?(t.getAttribute('title')||t.textContent):'', who:s?s.textContent:(n.classList.contains('me')?'Me':$('cv-title').textContent), text:txt, low:low});
   }); });
@@ -505,14 +507,14 @@ function cqMark(){
   th.querySelectorAll('mark.cq').forEach(function(m){ var p=m.parentNode; m.replaceWith(document.createTextNode(m.textContent)); p.normalize(); });
   if(!CQ.hits.length) return;
   var ids={}; CQ.hits.forEach(function(x){ ids[x.id]=1; });
-  var re=new RegExp(CQ.terms.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('|'),'gi');
+  var re=new RegExp("(^|[^\\p{L}\\p{N}'’])("+CQ.terms.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('|')+")",'giu');
   th.querySelectorAll('.m').forEach(function(n){
     if(!ids[n.id]) return;
     var b=n.querySelector('.b'); if(!b) return;
     var walker=document.createTreeWalker(b, NodeFilter.SHOW_TEXT), texts=[]; while(walker.nextNode()) texts.push(walker.currentNode);
     texts.forEach(function(tn){
       var s=tn.nodeValue, frag=document.createDocumentFragment(), last=0, m, any=false; re.lastIndex=0;
-      while((m=re.exec(s))){ if(!m[0].length){ re.lastIndex++; continue; } any=true; if(m.index>last) frag.appendChild(document.createTextNode(s.slice(last,m.index))); var mk=document.createElement('mark'); mk.className='cq'; mk.textContent=m[0]; frag.appendChild(mk); last=m.index+m[0].length; }
+      while((m=re.exec(s))){ if(!m[0].length){ re.lastIndex++; continue; } any=true; var at=m.index+m[1].length; if(at>last) frag.appendChild(document.createTextNode(s.slice(last,at))); var mk=document.createElement('mark'); mk.className='cq'; mk.textContent=m[2]; frag.appendChild(mk); last=m.index+m[0].length; }
       if(!any) return; if(last<s.length) frag.appendChild(document.createTextNode(s.slice(last)));
       tn.parentNode.replaceChild(frag, tn);
     });
