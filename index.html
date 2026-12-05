@@ -54,6 +54,12 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 #years{display:flex;gap:4px;overflow-x:auto;padding:8px 0 0;-webkit-overflow-scrolling:touch}
 #years a{font-size:12px;text-decoration:none;padding:3px 9px;border:1px solid var(--line);border-radius:10px;color:var(--fg);white-space:nowrap}
 #years a.on{background:var(--me);color:#fff;border-color:var(--me)}
+.cvs{display:flex;gap:6px;align-items:center;padding-top:8px}
+.cvs input{flex:1;min-width:0;font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg)}
+.cvs .n{font-size:12px;color:var(--muted);white-space:nowrap;min-width:3.5em;text-align:center}
+#cq-list{max-height:45vh;overflow-y:auto;border-top:1px solid var(--line);margin-top:8px}
+#cq-list .row{padding:8px 6px;cursor:pointer}
+.m .b mark{background:var(--hit);color:#111;border-radius:3px;padding:0 1px}
 .thread{max-width:820px;margin:0 auto;padding:12px 14px calc(40px + var(--sab));display:flex;flex-direction:column}
 .year{font-size:20px;margin:28px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .day{align-self:center;font-size:12px;color:var(--muted);margin:18px 0 6px}
@@ -118,6 +124,8 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 <div id="conv" class="hidden">
   <div id="top">
     <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div></div>
+    <div class="cvs"><input id="cq" type="search" placeholder="Search this conversation" autocomplete="off" enterkeyhint="search"><span class="n" id="cq-n"></span><button id="cq-prev" type="button" class="ghost small" title="Previous match">&#8249;</button><button id="cq-next" type="button" class="ghost small" title="Next match">&#8250;</button></div>
+    <div id="cq-list" class="hidden"></div>
     <nav id="years"></nav>
   </div>
   <div id="cv-status" class="hidden"></div>
@@ -409,6 +417,7 @@ var CV = { fname:null, years:[], current:null, doc:null };
 var CONV_CACHE = {};  // fname -> parsed {title, sub, foot, chunks:[{year, nodes[]}]}
 async function openConv(fname, rid){
   show('conv');
+  if (fname !== CV.fname) cqReset();
   $('thread').innerHTML = ''; $('years').innerHTML = ''; $('cv-foot').textContent = '';
   var idx = -1; if (META) for (var i=0;i<META.conversations.length;i++) if (META.conversations[i][0]===fname) { idx=i; break; }
   $('cv-title').textContent = idx>=0 ? META.conversations[idx][1] : fname;
@@ -457,9 +466,65 @@ function renderChunk(i, focusId){
   if (i > 0) { var p = document.createElement('button'); p.className='ghost more'; p.textContent='‹ ' + CV.chunks[i-1].year; p.onclick=function(){ renderChunk(i-1); window.scrollTo(0,0); }; th.insertBefore(p, th.firstChild); }
   if (i < CV.chunks.length-1) { var nx = document.createElement('button'); nx.className='ghost more'; nx.textContent=CV.chunks[i+1].year + ' ›'; nx.onclick=function(){ renderChunk(i+1); window.scrollTo(0,0); }; th.appendChild(nx); }
   wireAttachments(th);
+  cqMark();
   if (focusId) { var el = th.querySelector('[id="'+focusId+'"]'); if (el) { el.classList.add('hit'); setTimeout(function(){ el.scrollIntoView({block:'center'}); }, 50); } }
   else window.scrollTo(0, document.body.scrollHeight);
 }
+
+// ------------------------------------------------------------------ search inside the open conversation
+var CQ = { terms:[], hits:[], pos:-1 };
+function cqReset(){ CQ = { terms:[], hits:[], pos:-1 }; $('cq').value=''; $('cq-n').textContent=''; var l=$('cq-list'); l.innerHTML=''; l.classList.add('hidden'); }
+function cqText(n){ var b=n.querySelector('.b'), t=b?b.textContent:''; n.querySelectorAll('.att img,a.file').forEach(function(a){ t+=' '+(a.alt||a.textContent||''); }); return t; }
+function cqRun(){
+  var q=$('cq').value.trim(), list=$('cq-list'); list.innerHTML=''; CQ.hits=[]; CQ.pos=-1; CQ.terms=q?terms(q):[];
+  if(!CQ.terms.length||!CV.chunks){ $('cq-n').textContent=''; list.classList.add('hidden'); cqMark(); return; }
+  var ts=CQ.terms;
+  CV.chunks.forEach(function(ch,ci){ ch.nodes.forEach(function(n){
+    if(!n.classList||!n.classList.contains('m')) return;
+    var txt=cqText(n), low=txt.toLowerCase();
+    for(var i=0;i<ts.length;i++) if(low.indexOf(ts[i])<0) return;
+    var t=n.querySelector('.t'), s=n.querySelector('.s');
+    CQ.hits.push({c:ci, id:n.id, when:t?(t.getAttribute('title')||t.textContent):'', who:s?s.textContent:(n.classList.contains('me')?'Me':$('cv-title').textContent), text:txt, low:low});
+  }); });
+  $('cq-n').textContent = CQ.hits.length ? '0 / '+CQ.hits.length : 'No matches';
+  var h=''; CQ.hits.slice(0,400).forEach(function(x,i){ h+='<a class="row" href="#c/'+encodeURIComponent(CV.fname)+'/'+x.id.slice(1)+'" data-i="'+i+'"><div class="top"><span class="name">'+esc(x.who)+'</span><span class="when">'+esc(x.when.slice(0,16))+'</span></div><div class="snip">'+snippet(x.text,x.low,ts)+'</div></a>'; });
+  if(CQ.hits.length>400) h+='<div class="foot">Showing the first 400 of '+CQ.hits.length+' — add a word to narrow it</div>';
+  list.innerHTML=h; list.classList.toggle('hidden', !CQ.hits.length);
+  cqMark();
+}
+function cqGo(i){
+  if(!CQ.hits.length) return;
+  i=(i+CQ.hits.length)%CQ.hits.length; CQ.pos=i;
+  var x=CQ.hits[i]; $('cq-n').textContent=(i+1)+' / '+CQ.hits.length; $('cq-list').classList.add('hidden');
+  if(CV.current!==x.c){ renderChunk(x.c, x.id); return; }
+  var th=$('thread'); th.querySelectorAll('.m.hit').forEach(function(n){ n.classList.remove('hit'); });
+  var el=th.querySelector('[id="'+x.id+'"]'); if(el){ el.classList.add('hit'); el.scrollIntoView({block:'center'}); }
+}
+function cqMark(){
+  var th=$('thread');
+  th.querySelectorAll('mark.cq').forEach(function(m){ var p=m.parentNode; m.replaceWith(document.createTextNode(m.textContent)); p.normalize(); });
+  if(!CQ.hits.length) return;
+  var ids={}; CQ.hits.forEach(function(x){ ids[x.id]=1; });
+  var re=new RegExp(CQ.terms.map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('|'),'gi');
+  th.querySelectorAll('.m').forEach(function(n){
+    if(!ids[n.id]) return;
+    var b=n.querySelector('.b'); if(!b) return;
+    var walker=document.createTreeWalker(b, NodeFilter.SHOW_TEXT), texts=[]; while(walker.nextNode()) texts.push(walker.currentNode);
+    texts.forEach(function(tn){
+      var s=tn.nodeValue, frag=document.createDocumentFragment(), last=0, m, any=false; re.lastIndex=0;
+      while((m=re.exec(s))){ if(!m[0].length){ re.lastIndex++; continue; } any=true; if(m.index>last) frag.appendChild(document.createTextNode(s.slice(last,m.index))); var mk=document.createElement('mark'); mk.className='cq'; mk.textContent=m[0]; frag.appendChild(mk); last=m.index+m[0].length; }
+      if(!any) return; if(last<s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  });
+}
+var cqTimer=null;
+$('cq').addEventListener('input', function(){ clearTimeout(cqTimer); cqTimer=setTimeout(cqRun,150); });
+$('cq').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); if(!CQ.hits.length&&this.value.trim()) cqRun(); cqGo(CQ.pos+(e.shiftKey?-1:1)); this.blur(); } if(e.key==='Escape'){ this.value=''; cqRun(); } });
+$('cq').addEventListener('focus', function(){ if(CQ.hits.length) $('cq-list').classList.remove('hidden'); });
+$('cq-next').addEventListener('click', function(){ cqGo(CQ.pos+1); });
+$('cq-prev').addEventListener('click', function(){ cqGo(CQ.pos-1); });
+$('cq-list').addEventListener('click', function(e){ var a=e.target.closest('a.row'); if(!a) return; e.preventDefault(); cqGo(+a.dataset.i); });
 function rawPath(href){ // "../raw/Attachments/…" (URL-encoded) -> Dropbox path
   if (!href) return null;
   var m = href.match(/^(?:\.\.\/)?(raw\/.*)$/); if (!m) return null;
