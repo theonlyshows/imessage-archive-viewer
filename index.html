@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Messages Archive">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+<title>iMessage Archive</title>
+<style>
+:root{--bg:#fff;--fg:#111;--muted:#6b7280;--line:#e5e7eb;--panel:#f6f7f9;--me:#0a84ff;--me-fg:#fff;--them:#e9e9eb;--them-fg:#111;--hit:#fff3b0;--link:#0a66d8;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--muted:#9aa0a6;--line:#2a2a2d;--panel:#1c1c1e;--them:#26262a;--them-fg:#f2f2f2;--hit:#5a4a00;--link:#6cb4ff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--link)}
+button{font:inherit;padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:var(--me);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--fg)}
+button.small{padding:4px 10px;font-size:13px}
+.hidden{display:none!important}
+#top{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:calc(10px + var(--sat)) 14px 10px}
+#status{font-size:13px;color:var(--muted);min-height:18px;padding:8px 14px 0}
+#status.err{color:#d33}
+/* index */
+.wrap{max-width:980px;margin:0 auto;padding:0 14px calc(40px + var(--sab))}
+.search{display:flex;flex-direction:column;gap:8px}
+.search input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
+.search #q{font-size:18px;padding:12px 14px}
+.search .dates{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.search .dates label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px;flex:1;min-width:120px}
+.titlebar{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.titlebar h1{font-size:18px;margin:0;flex:1}
+.stats{color:var(--muted);font-size:12px;margin:6px 0 10px}
+h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:22px 2px 4px}
+.row{display:block;padding:11px 6px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--fg)}
+.row:active{background:var(--panel)}
+.row .top{display:flex;justify-content:space-between;gap:12px}
+.row .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .when{font-size:12px;color:var(--muted);white-space:nowrap}
+.row .snip{font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.row .snip mark{background:var(--hit);color:inherit;border-radius:3px;padding:0 1px}
+.more{display:block;margin:16px auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px}
+.tile{position:relative;aspect-ratio:1;overflow:hidden;border-radius:6px;background:var(--panel);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center;padding:4px;overflow-wrap:anywhere}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile .play{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;z-index:1}
+/* conversation */
+.bar{display:flex;gap:10px;align-items:center}
+.bar .back{text-decoration:none;font-size:15px;white-space:nowrap}
+.bar .who{flex:1;min-width:0}
+.bar h1{font-size:17px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#years{display:flex;gap:4px;overflow-x:auto;padding:8px 0 0;-webkit-overflow-scrolling:touch}
+#years a{font-size:12px;text-decoration:none;padding:3px 9px;border:1px solid var(--line);border-radius:10px;color:var(--fg);white-space:nowrap}
+#years a.on{background:var(--me);color:#fff;border-color:var(--me)}
+.thread{max-width:820px;margin:0 auto;padding:12px 14px calc(40px + var(--sab));display:flex;flex-direction:column}
+.year{font-size:20px;margin:28px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.day{align-self:center;font-size:12px;color:var(--muted);margin:18px 0 6px}
+.sys{align-self:center;font-size:12px;color:var(--muted);margin:6px 0;font-style:italic}
+.m{max-width:80%;margin:2px 0;display:flex;flex-direction:column}
+.m.me{align-self:flex-end;align-items:flex-end}
+.m.them{align-self:flex-start;align-items:flex-start}
+.m .s{font-size:11px;color:var(--muted);margin:6px 10px 1px}
+.m .b{padding:7px 12px;border-radius:18px;white-space:normal;word-wrap:break-word;overflow-wrap:anywhere}
+.m.me .b{background:var(--me);color:var(--me-fg)}
+.m.me .b a{color:#fff}
+.m.them .b{background:var(--them);color:var(--them-fg)}
+.m.sms.me .b{background:#34c759}
+.m .t{font-size:10px;color:var(--muted);margin:1px 10px 0}
+.m.hit .b,.m.hit .att{outline:3px solid #ffb400;background-color:var(--hit);color:#111}
+.att{margin:2px 0;max-width:100%}
+.att img,.att video{display:block;max-width:min(320px,100%);max-height:420px;min-width:120px;min-height:80px;border-radius:14px;background:var(--panel)}
+.att audio{max-width:100%}
+.file{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:12px;font-size:13px;text-decoration:none;background:var(--panel);color:var(--fg)}
+.missing{display:inline-block;padding:8px 12px;border:1px dashed #d33;border-radius:12px;font-size:12px;color:#d33}
+.foot{text-align:center;font-size:12px;color:var(--muted);padding:20px}
+/* lightbox */
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+#lb.on{display:flex}
+#lb img,#lb video{max-width:100%;max-height:calc(100vh - 120px);object-fit:contain}
+#lb .cap{color:#ddd;font-size:14px;margin-top:10px;text-align:center}
+#lb .cap a{color:#6cb4ff;margin:0 8px}
+#lb .x{position:absolute;top:calc(10px + var(--sat));right:16px;color:#fff;font-size:30px;cursor:pointer;background:none;border:0;padding:4px 10px}
+/* connect screen */
+#connect{max-width:520px;margin:60px auto;padding:0 20px;text-align:center}
+#connect p{color:var(--muted);font-size:14px}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0}
+.prog div{height:100%;background:var(--me);width:0;transition:width .3s}
+</style>
+</head><body>
+
+<div id="connect" class="hidden">
+  <h1>iMessage Archive</h1>
+  <p>This page reads the archive in your Dropbox folder <b id="c-path"></b>. Nothing is stored anywhere else: the search index is cached in this browser, and photos and videos stream straight from Dropbox.</p>
+  <button id="c-btn">Connect Dropbox</button>
+  <p id="c-err" class="hidden" style="color:#d33"></p>
+</div>
+
+<div id="index" class="hidden">
+  <div id="top">
+    <div class="titlebar"><h1>iMessage Archive</h1><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Search — a name, a number, or words from a message" autocomplete="off">
+      <div class="dates"><label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label><button id="clear" type="button" class="ghost">Clear</button></div>
+    </div>
+  </div>
+  <div id="status"></div>
+  <div class="wrap">
+    <div class="stats" id="stats"></div>
+    <div class="prog hidden" id="prog"><div></div></div>
+    <section id="s-conv"><h2 class="sec" id="h-conv">Conversations</h2><div id="convs"></div></section>
+    <section id="s-media"><h2 class="sec" id="h-media">Photos &amp; Videos</h2><div id="media" class="grid"></div><div id="media-more"></div></section>
+    <section id="s-msg"><h2 class="sec" id="h-msg">Messages</h2><div id="msgs"></div></section>
+  </div>
+</div>
+
+<div id="conv" class="hidden">
+  <div id="top">
+    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div></div>
+    <nav id="years"></nav>
+  </div>
+  <div id="cv-status" class="hidden"></div>
+  <main class="thread" id="thread"></main>
+  <div class="foot" id="cv-foot"></div>
+</div>
+
+<div id="lb"><button class="x" id="lbx" aria-label="Close">&times;</button><div id="lbm"></div><div class="cap" id="lbc"></div></div>
+
+<script>
+(function(){
+'use strict';
+// ------------------------------------------------------------------ config
+var APP_KEY = '9jrqr8jiphhcef5';
+var ARCHIVE = '/iMessage Archive';               // folder in your Dropbox
+var REDIRECT = location.origin + location.pathname;
+var $ = function(id){ return document.getElementById(id); };
+var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+function num(n){ return n.toLocaleString(); }
+function day(ts){ return ts ? new Date(ts*1000).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : ''; }
+function dayTime(ts){ return ts ? new Date(ts*1000).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : ''; }
+function setStatus(msg, err){ var s = $('status'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
+
+// ------------------------------------------------------------------ OAuth (PKCE, no secret)
+var TOK = { access: null, exp: 0, refresh: null };
+try { var saved = JSON.parse(localStorage.getItem('dbx_tok') || 'null'); if (saved) TOK = saved; } catch(e){}
+function saveTok(){ try { localStorage.setItem('dbx_tok', JSON.stringify(TOK)); } catch(e){} }
+function b64url(buf){ return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function rand(n){ var a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a.buffer).slice(0, n); }
+function qs(o){ return Object.keys(o).map(function(k){ return encodeURIComponent(k)+'='+encodeURIComponent(o[k]); }).join('&'); }
+async function login(){
+  var verifier = rand(64);
+  sessionStorage.setItem('pkce', verifier);
+  var ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  location.href = 'https://www.dropbox.com/oauth2/authorize?' + qs({client_id:APP_KEY, response_type:'code', code_challenge:ch, code_challenge_method:'S256', token_access_type:'offline', redirect_uri:REDIRECT});
+}
+async function tokenRequest(body){
+  var r = await fetch('https://api.dropboxapi.com/oauth2/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: qs(body)});
+  var j = await r.json();
+  if (!r.ok) throw new Error(j.error_description || j.error || ('token error ' + r.status));
+  TOK.access = j.access_token; TOK.exp = Date.now() + (j.expires_in - 120) * 1000;
+  if (j.refresh_token) TOK.refresh = j.refresh_token;
+  saveTok();
+}
+async function handleRedirect(){
+  var p = new URLSearchParams(location.search), code = p.get('code');
+  if (p.get('error')) throw new Error(p.get('error_description') || p.get('error'));
+  if (!code) return false;
+  await tokenRequest({code:code, grant_type:'authorization_code', client_id:APP_KEY, code_verifier:sessionStorage.getItem('pkce') || '', redirect_uri:REDIRECT});
+  history.replaceState(null, '', REDIRECT + location.hash);
+  return true;
+}
+async function token(){
+  if (TOK.access && Date.now() < TOK.exp) return TOK.access;
+  if (!TOK.refresh) throw new Error('not signed in');
+  await tokenRequest({grant_type:'refresh_token', refresh_token:TOK.refresh, client_id:APP_KEY});
+  return TOK.access;
+}
+function signOut(){ TOK = {access:null, exp:0, refresh:null}; try { localStorage.removeItem('dbx_tok'); } catch(e){} location.hash = ''; location.reload(); }
+
+// ------------------------------------------------------------------ Dropbox API
+function apiArg(o){ return JSON.stringify(o).replace(/[\u007f-￿]/g, function(c){ return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
+async function dbxFetch(url, opts, retry){
+  var t = await token();
+  opts.headers = opts.headers || {};
+  opts.headers.Authorization = 'Bearer ' + t;
+  var r = await fetch(url, opts);
+  if (r.status === 401 && !retry) { TOK.exp = 0; return dbxFetch(url, opts, true); }
+  if (r.status === 429 && !retry) { var wait = +(r.headers.get('Retry-After') || 2); await new Promise(function(res){ setTimeout(res, wait*1000); }); return dbxFetch(url, opts, true); }
+  if (!r.ok) { var txt = await r.text(); var e = new Error(txt.slice(0, 300)); e.status = r.status; throw e; }
+  return r;
+}
+async function rpc(ep, arg){
+  var r = await dbxFetch('https://api.dropboxapi.com/2/' + ep, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(arg)});
+  return r.json();
+}
+async function download(path, as){
+  var r = await dbxFetch('https://content.dropboxapi.com/2/files/download', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path})}});
+  return as === 'blob' ? r.blob() : r.text();
+}
+var TMP = {};   // path -> {link, exp}
+async function tempLink(path){
+  var c = TMP[path]; if (c && Date.now() < c.exp) return c.link;
+  var j = await rpc('files/get_temporary_link', {path:path});
+  TMP[path] = {link:j.link, exp: Date.now() + 3.5*3600*1000};
+  return j.link;
+}
+// thumbnails, batched 25 at a time (Dropbox converts HEIC to JPEG for us)
+var THUMB_Q = [], THUMB_T = null, THUMB_CACHE = {};
+function thumb(path, size){
+  if (THUMB_CACHE[path]) return THUMB_CACHE[path];
+  return THUMB_CACHE[path] = new Promise(function(res, rej){
+    THUMB_Q.push({path:path, size:size || 'w256h256', res:res, rej:rej});
+    if (!THUMB_T) THUMB_T = setTimeout(flushThumbs, 60);
+  });
+}
+async function flushThumbs(){
+  THUMB_T = null;
+  var batch = THUMB_Q.splice(0, 25);
+  if (THUMB_Q.length) THUMB_T = setTimeout(flushThumbs, 60);
+  try {
+    var j = await rpc('files/get_thumbnail_batch', {entries: batch.map(function(b){ return {path:b.path, format:'jpeg', size:b.size, mode:'bestfit'}; })});
+    j.entries.forEach(function(e, i){
+      if (e['.tag'] === 'success') batch[i].res('data:image/jpeg;base64,' + e.thumbnail);
+      else { delete THUMB_CACHE[batch[i].path]; batch[i].rej(new Error(e['.tag'])); }
+    });
+  } catch(err) { batch.forEach(function(b){ delete THUMB_CACHE[b.path]; b.rej(err); }); }
+}
+
+// ------------------------------------------------------------------ index cache (IndexedDB)
+function idb(){
+  return new Promise(function(res, rej){
+    var r = indexedDB.open('imessage-archive', 1);
+    r.onupgradeneeded = function(){ r.result.createObjectStore('files', {keyPath:'path'}); };
+    r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+  });
+}
+async function cacheGet(db, path){ return new Promise(function(res){ var t = db.transaction('files').objectStore('files').get(path); t.onsuccess = function(){ res(t.result); }; t.onerror = function(){ res(null); }; }); }
+async function cachePut(db, rec){ return new Promise(function(res){ var t = db.transaction('files','readwrite').objectStore('files').put(rec); t.onsuccess = res; t.onerror = res; }); }
+
+// ------------------------------------------------------------------ search data
+var META = null, CONV = [], SH = {}, MD = {};
+window.ARCHIVE_META = function(m){ META = m; };
+window.ARCHIVE_SHARD = function(n, rows){ for (var i=0;i<rows.length;i++) rows[i].push(rows[i][4].toLowerCase()); SH[n] = rows; };
+window.ARCHIVE_MEDIA = function(n, rows){ MD[n] = rows; };
+function runJs(text){ (new Function(text))(); }
+
+async function loadIndex(force){
+  var db = null; try { db = await idb(); } catch(e){}
+  setStatus('Checking Dropbox…');
+  var entries = [], res = await rpc('files/list_folder', {path: ARCHIVE + '/search'});
+  entries = entries.concat(res.entries);
+  while (res.has_more) { res = await rpc('files/list_folder/continue', {cursor: res.cursor}); entries = entries.concat(res.entries); }
+  entries = entries.filter(function(e){ return e['.tag'] === 'file' && /\.js$/.test(e.name); });
+  entries.sort(function(a,b){ return a.name < b.name ? -1 : 1; });
+  var meta = entries.filter(function(e){ return e.name === 'meta.js'; });
+  var rest = entries.filter(function(e){ return e.name !== 'meta.js'; });
+  entries = meta.concat(rest);
+  var prog = $('prog'); prog.classList.remove('hidden');
+  var done = 0, fetched = 0;
+  for (var i=0;i<entries.length;i++){
+    var e = entries[i], rec = db && !force ? await cacheGet(db, e.path_lower) : null;
+    var text;
+    if (rec && rec.rev === e.rev) text = rec.text;
+    else { text = await download(e.path_lower); fetched++; if (db) await cachePut(db, {path:e.path_lower, rev:e.rev, text:text}); }
+    runJs(text);
+    done++; prog.firstChild.style.width = (100*done/entries.length) + '%';
+    setStatus('Loading search index… ' + done + ' / ' + entries.length + (fetched ? ' (' + fetched + ' downloaded)' : ' (cached)'));
+  }
+  prog.classList.add('hidden');
+  if (!META) throw new Error('meta.js not found in ' + ARCHIVE + '/search');
+  CONV = [];
+  for (var k=0;k<META.conversations.length;k++){ var c = META.conversations[k], h = (c[1]+' '+c[2]).toLowerCase(); CONV.push({hay:h, dig:h.replace(/\D/g,'')}); }
+  $('stats').textContent = num(META.conversations.length)+' conversations · '+num(META.messages)+' messages · '+num(META.media||0)+' photos & videos · '+day(META.first)+' – '+day(META.last)+' · archived '+META.generated;
+  setStatus('');
+}
+
+// ------------------------------------------------------------------ search UI (same logic as the archive's index page)
+function terms(q){ var out=[], m, re=/"([^"]+)"|(\S+)/g; while((m=re.exec(q))) out.push((m[1]||m[2]).toLowerCase()); return out; }
+function dateVal(id, end){ var v=$(id).value; if(!v) return null; var p=v.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); if(end) d.setDate(d.getDate()+1); return d.getTime()/1000; }
+function inConv(i, t){ var c=CONV[i]; if(c.hay.indexOf(t)>=0) return true; if(/^[\d\s()+.\-]+$/.test(t)){ var d=t.replace(/\D/g,''); if(d.length>=3&&c.dig.indexOf(d)>=0) return true; } return false; }
+function pager(box, total, first, step, rowHtml, moreBox, after){
+  var shown=0; box.innerHTML=''; moreBox=moreBox||box;
+  function more(n){
+    var end=Math.min(total,shown+n), h='', start=shown;
+    for(;shown<end;shown++) h+=rowHtml(shown);
+    var b=moreBox.querySelector('.more'); if(b) b.remove();
+    box.insertAdjacentHTML('beforeend', h);
+    if (after) after(start, shown);
+    if(shown<total){ var btn=document.createElement('button'); btn.type='button'; btn.className='more ghost'; btn.textContent='Show more ('+num(total-shown)+')'; btn.onclick=function(){ more(step); }; moreBox.appendChild(btn); }
+  }
+  more(first);
+}
+function snippet(text, low, ts){
+  var pos=-1, len=0;
+  for(var i=0;i<ts.length;i++){ var p=low.indexOf(ts[i]); if(p>=0&&(pos<0||p<pos)){ pos=p; len=ts[i].length; } }
+  if(pos<0) return esc(text.slice(0,180))+(text.length>180?'…':'');
+  var a=Math.max(0,pos-70), b=Math.min(text.length,pos+len+110);
+  return (a>0?'…':'')+esc(text.slice(a,pos))+'<mark>'+esc(text.slice(pos,pos+len))+'</mark>'+esc(text.slice(pos+len,b))+(b<text.length?'…':'');
+}
+var MEDIA_HITS = [];
+function mediaPath(m){ return ARCHIVE + '/' + decodeURIComponent(m[3]); }
+function update(){
+  if(!META) return;
+  var ts=terms($('q').value), f=dateVal('from'), t=dateVal('to',true), active=ts.length||f||t;
+  var i,k,n;
+  var cm={}, cl=[];
+  for(i=0;i<CONV.length;i++){
+    var c=META.conversations[i], ok=true;
+    for(k=0;k<ts.length;k++){ if(!inConv(i,ts[k])){ ok=false; break; } }
+    if(!ok) continue;
+    if(f&&c[5]<f) continue;
+    if(t&&c[4]>=t) continue;
+    cm[i]=1; cl.push(i);
+  }
+  cl.sort(function(a,b){ return META.conversations[b][5]-META.conversations[a][5]; });
+  $('h-conv').textContent='Conversations ('+num(cl.length)+')';
+  $('s-conv').style.display=cl.length?'':'none';
+  pager($('convs'), cl.length, active?5:200, 200, function(j){
+    var c=META.conversations[cl[j]];
+    return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'"><div class="top"><span class="name">'+esc(c[1])+'</span><span class="when">'+day(c[4])+' – '+day(c[5])+'</span></div><div class="snip">'+num(c[3])+' messages'+(c[2]&&c[2]!==c[1]?' · '+esc(c[2]):'')+'</div></a>';
+  });
+  if(!active){ $('s-media').style.display='none'; $('s-msg').style.display='none'; setStatus(''); return; }
+  if(ts.length===1&&ts[0].length<2){ $('s-media').style.display='none'; $('s-msg').style.display='none'; setStatus('Keep typing…'); return; }
+  var hits=[];
+  for(n=1;n<=META.shards;n++){
+    var rows=SH[n]||[];
+    for(i=0;i<rows.length;i++){
+      var r=rows[i];
+      if(f&&r[2]<f) continue;
+      if(t&&r[2]>=t) continue;
+      if(ts.length){
+        var low=r[5], inText=0, good=true;
+        for(k=0;k<ts.length;k++){ if(low.indexOf(ts[k])>=0) inText++; else if(!inConv(r[0],ts[k])){ good=false; break; } }
+        if(!good) continue;
+        if(!inText&&!(f||t)) continue;
+      }
+      hits.push(r);
+    }
+  }
+  hits.sort(function(a,b){ return b[2]-a[2]; });
+  $('h-msg').textContent='Messages ('+num(hits.length)+')';
+  $('s-msg').style.display=hits.length?'':'none';
+  pager($('msgs'), hits.length, 100, 200, function(j){
+    var r=hits[j], c=META.conversations[r[0]];
+    return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'/'+r[1]+'"><div class="top"><span class="name">'+esc(c[1])+'</span><span class="when">'+dayTime(r[2])+'</span></div><div class="snip"><b>'+esc(r[3])+':</b> '+snippet(r[4],r[5],ts)+'</div></a>';
+  });
+  MEDIA_HITS=[];
+  for(n=1;n<=(META.media_shards||0);n++){
+    var mr=MD[n]||[];
+    for(i=0;i<mr.length;i++){
+      var m=mr[i];
+      if(f&&m[2]<f) continue;
+      if(t&&m[2]>=t) continue;
+      if(ts.length&&!cm[m[0]]){ var nm=m[5].toLowerCase(), all=true; for(k=0;k<ts.length;k++){ if(nm.indexOf(ts[k])<0){ all=false; break; } } if(!all) continue; }
+      MEDIA_HITS.push(m);
+    }
+  }
+  MEDIA_HITS.sort(function(a,b){ return b[2]-a[2]; });
+  $('h-media').textContent='Photos & Videos ('+num(MEDIA_HITS.length)+')';
+  $('s-media').style.display=MEDIA_HITS.length?'':'none';
+  pager($('media'), MEDIA_HITS.length, 24, 48, function(j){
+    var m=MEDIA_HITS[j];
+    return '<div class="tile" data-i="'+j+'">'+esc(m[5])+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>';
+  }, $('media-more'), function(start, end){
+    var tiles=$('media').children;
+    for(var j=start;j<end;j++) observeTile(tiles[j]);
+  });
+  setStatus(num(cl.length)+' conversations · '+num(MEDIA_HITS.length)+' photos & videos · '+num(hits.length)+' messages');
+}
+var tileObs = new IntersectionObserver(function(es){
+  es.forEach(function(e){
+    if(!e.isIntersecting) return;
+    tileObs.unobserve(e.target);
+    var m = MEDIA_HITS[+e.target.dataset.i]; if(!m) return;
+    thumb(mediaPath(m), 'w256h256').then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){});
+  });
+}, {rootMargin:'200px'});
+function observeTile(el){ if(el) tileObs.observe(el); }
+
+// lightbox: full-size original via a temporary link
+async function openLb(path, kind, caption){
+  $('lbm').innerHTML = ''; $('lbc').textContent = 'Loading…'; $('lb').className = 'on';
+  try {
+    var link = await tempLink(path);
+    $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
+    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" target="_blank" rel="noopener">Open original</a>';
+  } catch(err) { $('lbc').textContent = 'Could not load: ' + err.message; }
+}
+function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
+$('media').addEventListener('click', function(e){
+  var el=e.target; while(el&&el!==this&&!(el.dataset&&el.dataset.i)) el=el.parentNode;
+  if(!el||el===this) return;
+  var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
+  openLb(mediaPath(m), m[4], esc(c[1])+' · '+dayTime(m[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>');
+});
+$('lb').addEventListener('click', function(e){ if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLb(); });
+var timer=null;
+$('q').addEventListener('input', function(){ clearTimeout(timer); timer=setTimeout(update,180); });
+$('from').addEventListener('change', update);
+$('to').addEventListener('change', update);
+$('clear').addEventListener('click', function(){ $('q').value=''; $('from').value=''; $('to').value=''; update(); $('q').focus(); });
+$('signout').addEventListener('click', signOut);
+$('refresh').addEventListener('click', function(){ loadIndex(true).then(update).catch(function(e){ setStatus(e.message, true); }); });
+
+// ------------------------------------------------------------------ conversation view
+var CV = { fname:null, years:[], current:null, doc:null };
+var CONV_CACHE = {};  // fname -> parsed {title, sub, foot, chunks:[{year, nodes[]}]}
+async function openConv(fname, rid){
+  show('conv');
+  $('thread').innerHTML = ''; $('years').innerHTML = ''; $('cv-foot').textContent = '';
+  var idx = -1; if (META) for (var i=0;i<META.conversations.length;i++) if (META.conversations[i][0]===fname) { idx=i; break; }
+  $('cv-title').textContent = idx>=0 ? META.conversations[idx][1] : fname;
+  $('cv-sub').textContent = idx>=0 ? META.conversations[idx][2] : '';
+  var st = $('cv-status'); st.className = 'muted'; st.id='cv-status'; st.textContent = 'Loading conversation…'; st.classList.remove('hidden'); st.style.cssText='font-size:13px;color:var(--muted);padding:8px 14px';
+  try {
+    var parsed = CONV_CACHE[fname];
+    if (!parsed) {
+      var html = await download(ARCHIVE + '/conversations/' + fname);
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var main = doc.querySelector('main.thread');
+      var chunks = [], cur = null;
+      Array.prototype.forEach.call(main.children, function(el){
+        if (el.tagName === 'H2' && el.classList.contains('year')) { cur = {year: el.textContent, id: el.id, nodes:[el]}; chunks.push(cur); }
+        else { if (!cur) { cur = {year:'', id:'y0', nodes:[]}; chunks.push(cur); } cur.nodes.push(el); }
+      });
+      var foot = doc.querySelector('footer.foot');
+      parsed = CONV_CACHE[fname] = {chunks: chunks, foot: foot ? foot.textContent : ''};
+      if (Object.keys(CONV_CACHE).length > 3) { var k = Object.keys(CONV_CACHE)[0]; if (k !== fname) delete CONV_CACHE[k]; }
+    }
+    CV.fname = fname; CV.chunks = parsed.chunks;
+    $('cv-foot').textContent = parsed.foot;
+    var nav = $('years');
+    parsed.chunks.forEach(function(ch, i){
+      if (!ch.year) return;
+      var a = document.createElement('a'); a.href = '#c/'+encodeURIComponent(fname)+'/y'+i; a.textContent = ch.year; a.dataset.i = i;
+      nav.appendChild(a);
+    });
+    var target = -1;
+    if (rid && /^\d+$/.test(rid)) {
+      for (var c=0;c<parsed.chunks.length && target<0;c++) for (var n=0;n<parsed.chunks[c].nodes.length;n++) if (parsed.chunks[c].nodes[n].id === 'm'+rid) { target=c; break; }
+    } else if (rid && /^y\d+$/.test(rid)) target = +rid.slice(1);
+    if (target < 0) target = parsed.chunks.length - 1;
+    st.classList.add('hidden');
+    renderChunk(target, rid && /^\d+$/.test(rid) ? 'm'+rid : null);
+  } catch(err) { st.textContent = 'Could not load: ' + err.message; st.style.color = '#d33'; }
+}
+function renderChunk(i, focusId){
+  var ch = CV.chunks[i]; if (!ch) return;
+  CV.current = i;
+  Array.prototype.forEach.call($('years').children, function(a){ a.className = +a.dataset.i === i ? 'on' : ''; });
+  var th = $('thread'); th.innerHTML = '';
+  var frag = document.createDocumentFragment();
+  ch.nodes.forEach(function(n){ frag.appendChild(n.cloneNode(true)); });
+  th.appendChild(frag);
+  if (i > 0) { var p = document.createElement('button'); p.className='ghost more'; p.textContent='‹ ' + CV.chunks[i-1].year; p.onclick=function(){ renderChunk(i-1); window.scrollTo(0,0); }; th.insertBefore(p, th.firstChild); }
+  if (i < CV.chunks.length-1) { var nx = document.createElement('button'); nx.className='ghost more'; nx.textContent=CV.chunks[i+1].year + ' ›'; nx.onclick=function(){ renderChunk(i+1); window.scrollTo(0,0); }; th.appendChild(nx); }
+  wireAttachments(th);
+  if (focusId) { var el = th.querySelector('[id="'+focusId+'"]'); if (el) { el.classList.add('hit'); setTimeout(function(){ el.scrollIntoView({block:'center'}); }, 50); } }
+  else window.scrollTo(0, document.body.scrollHeight);
+}
+function rawPath(href){ // "../raw/Attachments/…" (URL-encoded) -> Dropbox path
+  if (!href) return null;
+  var m = href.match(/^(?:\.\.\/)?(raw\/.*)$/); if (!m) return null;
+  return ARCHIVE + '/' + decodeURIComponent(m[1]);
+}
+var attObs = new IntersectionObserver(function(es){
+  es.forEach(function(e){
+    if(!e.isIntersecting) return;
+    attObs.unobserve(e.target);
+    var el = e.target, path = el.dataset.path;
+    if (el.tagName === 'IMG') {
+      thumb(path, 'w640h480').then(function(src){ el.src = src; }, function(){ tempLink(path).then(function(l){ el.src = l; }, function(){ el.alt = 'could not load'; }); });
+    } else if (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') {
+      tempLink(path).then(function(l){ el.src = l; }, function(){});
+    }
+  });
+}, {rootMargin:'300px'});
+function wireAttachments(root){
+  root.querySelectorAll('.att img').forEach(function(img){
+    var a = img.parentNode, p = rawPath(img.getAttribute('src')); img.removeAttribute('src'); img.removeAttribute('loading');
+    if (!p) return;
+    img.dataset.path = p; attObs.observe(img);
+    if (a && a.tagName === 'A') { a.removeAttribute('href'); a.removeAttribute('target'); a.addEventListener('click', function(ev){ ev.preventDefault(); openLb(p, 'i', esc(img.alt || '')); }); }
+  });
+  root.querySelectorAll('.att video, .att audio').forEach(function(v){
+    var p = rawPath(v.getAttribute('src')); v.removeAttribute('src'); if (!p) return;
+    v.dataset.path = p; v.preload = 'none'; v.setAttribute('playsinline',''); attObs.observe(v);
+  });
+  root.querySelectorAll('a.file').forEach(function(a){
+    var p = rawPath(a.getAttribute('href')); if (!p) return;
+    a.removeAttribute('href');
+    a.addEventListener('click', function(ev){ ev.preventDefault(); tempLink(p).then(function(l){ window.open(l, '_blank'); }, function(err){ setStatus('Could not open: '+err.message, true); }); });
+  });
+}
+
+// ------------------------------------------------------------------ routing
+function show(id){ ['connect','index','conv'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
+function route(){
+  var h = location.hash;
+  var m = h.match(/^#c\/([^\/]+)(?:\/(.+))?$/);
+  if (m) { openConv(decodeURIComponent(m[1]), m[2] ? decodeURIComponent(m[2]) : null); }
+  else { show('index'); if (META) update(); }
+}
+window.addEventListener('hashchange', route);
+
+
+// ------------------------------------------------------------------ local test mode (?mock=1): read ./archive instead of Dropbox
+if (location.search.indexOf('mock=1') >= 0) {
+  var LOCAL = 'archive/';
+  var localUrl = function(path){ return LOCAL + path.slice(ARCHIVE.length + 1).split('/').map(encodeURIComponent).join('/'); };
+  TOK.refresh = 'mock'; TOK.access = 'mock'; TOK.exp = Date.now() + 1e9;
+  saveTok = function(){};
+  rpc = async function(ep, arg){
+    if (ep === 'files/list_folder') { var html = await (await fetch(localUrl(arg.path) + '/')).text(); var names = [], re = /href="([^"]+\.js)"/g, m; while ((m = re.exec(html))) names.push(decodeURIComponent(m[1])); return {entries: names.map(function(n){ return {'.tag':'file', name:n, path_lower:(arg.path + '/' + n), rev:'local-' + n}; }), has_more:false}; }
+    if (ep === 'files/get_temporary_link') return {link: localUrl(arg.path)};
+    if (ep === 'files/get_thumbnail_batch') return {entries: arg.entries.map(function(){ return {'.tag':'failure'}; })};
+    throw new Error('mock: ' + ep);
+  };
+  download = async function(path, as){ var r = await fetch(localUrl(path)); if (!r.ok) throw new Error(r.status + ' ' + path); return as === 'blob' ? r.blob() : r.text(); };
+}
+
+// ------------------------------------------------------------------ boot
+(async function(){
+  $('c-path').textContent = ARCHIVE;
+  $('c-btn').addEventListener('click', function(){ login().catch(function(e){ $('c-err').textContent = e.message; $('c-err').classList.remove('hidden'); }); });
+  try { await handleRedirect(); } catch(e) { show('connect'); $('c-err').textContent = e.message; $('c-err').classList.remove('hidden'); return; }
+  if (!TOK.refresh) { show('connect'); return; }
+  show('index');
+  try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) { show('connect'); } return; }
+  route();
+})();
+})();
+</script>
+</body></html>
