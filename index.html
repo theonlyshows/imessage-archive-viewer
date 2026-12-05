@@ -53,6 +53,23 @@ button.small{padding:4px 10px;font-size:13px}
 .lrow .url{font-size:13px;color:var(--link);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
 .arow audio{display:block;width:100%;margin:6px 0 2px}
 #b-more{display:block;width:100%;height:44px;margin:16px 0 8px;font-size:15px}
+.priv{position:relative}
+.priv img,.priv video{filter:blur(18px) saturate(.5);transform:scale(1.15)}
+.tile.priv{color:transparent}
+.priv::after{content:"\1F512";color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:28px;z-index:2;cursor:pointer;background:rgba(0,0,0,.2);border-radius:inherit}
+.att.priv{display:inline-block;overflow:hidden;border-radius:14px;max-width:100%}
+.att.priv video,.att.priv a{pointer-events:none}
+.lockb{font-size:16px;padding:4px 9px}
+#lb .cap button{margin-top:10px;font-size:14px;color:#ddd;border-color:#666}
+#pv{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;display:none;align-items:center;justify-content:center;padding:20px}
+#pv.on{display:flex}
+#pv .box{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+#pv h2{margin:0 0 6px;font-size:18px}
+#pv p{margin:0 0 12px;font-size:14px;color:var(--muted)}
+#pv input{display:block;width:100%;height:44px;font:inherit;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);margin-bottom:10px;box-sizing:border-box}
+#pv .err{color:#e5484d;font-size:13px;min-height:18px;margin-bottom:6px}
+#pv .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#pv .btns button{min-height:42px}
 .titlebar{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .titlebar h1{font-size:18px;margin:0;flex:1}
 .stats{color:var(--muted);font-size:12px;margin:6px 0 10px}
@@ -130,7 +147,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 
 <div id="index" class="hidden">
   <div id="top">
-    <div class="titlebar"><h1>iMessage Archive</h1><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
+    <div class="titlebar"><h1>iMessage Archive</h1><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
     <div class="search">
       <input id="q" type="search" placeholder="Search — a name, a number, or words from a message" autocomplete="off" enterkeyhint="search">
       <div class="dates"><label>From<span class="ph">Any date</span><input id="from" type="date"></label><label>To<span class="ph">Any date</span><input id="to" type="date"></label><button id="clear" type="button" class="ghost">Clear</button></div>
@@ -150,7 +167,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 
 <div id="bview" class="hidden">
   <div id="top">
-    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div></div>
+    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <nav id="b-years" class="pills"></nav>
   </div>
   <div class="wrap" id="b-body"></div>
@@ -158,7 +175,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 
 <div id="conv" class="hidden">
   <div id="top">
-    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div></div>
+    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <div class="cvs"><input id="cq" type="search" placeholder="Search this conversation" autocomplete="off" enterkeyhint="search"><span class="n" id="cq-n"></span><button id="cq-prev" type="button" class="ghost small" title="Previous match">&#8249;</button><button id="cq-next" type="button" class="ghost small" title="Next match">&#8250;</button></div>
     <div id="cq-list" class="hidden"></div>
     <nav id="years"></nav>
@@ -168,6 +185,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
   <div class="foot" id="cv-foot"></div>
 </div>
 
+<div id="pv"><div class="box"><h2 id="pv-h"></h2><p id="pv-p"></p><input id="pv-a" type="password" autocomplete="off" placeholder="Password"><input id="pv-b" type="password" autocomplete="off" placeholder="Confirm password"><div class="err" id="pv-e"></div><div class="btns" id="pv-btns"></div></div></div>
 <div id="lb"><button class="x" id="lbx" aria-label="Close">&times;</button><div id="lbm"></div><div class="cap" id="lbc"></div></div>
 
 <script>
@@ -410,7 +428,7 @@ function update(){
   $('s-media').style.display=MEDIA_HITS.length?'':'none';
   pager($('media'), MEDIA_HITS.length, 24, 48, function(j){
     var m=MEDIA_HITS[j];
-    return '<div class="tile" data-i="'+j+'">'+esc(m[5])+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>';
+    return '<div class="tile'+(isPriv(mediaPath(m))?' priv':'')+'" data-i="'+j+'">'+esc(m[5])+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>';
   }, $('media-more'), function(start, end){
     var tiles=$('media').children;
     for(var j=start;j<end;j++) observeTile(tiles[j]);
@@ -429,11 +447,12 @@ function observeTile(el){ if(el) tileObs.observe(el); }
 
 // lightbox: full-size original via a temporary link
 async function openLb(path, kind, caption){
+  if (isPriv(path) && !(await unlock())) return;
   $('lbm').innerHTML = ''; $('lbc').textContent = 'Loading…'; $('lb').className = 'on';
   try {
     var link = await tempLink(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
-    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" target="_blank" rel="noopener">Open original</a>';
+    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" target="_blank" rel="noopener">Open original</a><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
   } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
@@ -443,7 +462,7 @@ $('media').addEventListener('click', function(e){
   var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
   openLb(mediaPath(m), m[4], esc(fmtName(c[1]))+' · '+dayTime(m[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>');
 });
-$('lb').addEventListener('click', function(e){ if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
+$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLb(); });
 var timer=null;
 $('q').addEventListener('input', function(){ clearTimeout(timer); timer=setTimeout(update,180); });
@@ -596,12 +615,12 @@ function wireAttachments(root){
   root.querySelectorAll('.att img').forEach(function(img){
     var a = img.parentNode, p = rawPath(img.getAttribute('src')); img.removeAttribute('src'); img.removeAttribute('loading');
     if (!p) return;
-    img.dataset.path = p; attObs.observe(img);
+    img.dataset.path = p; attObs.observe(img); if (isPriv(p)) img.closest('.att').classList.add('priv');
     if (a && a.tagName === 'A') { a.removeAttribute('href'); a.removeAttribute('target'); a.addEventListener('click', function(ev){ ev.preventDefault(); openLb(p, 'i', esc(img.alt || '')); }); }
   });
   root.querySelectorAll('.att video, .att audio').forEach(function(v){
     var p = rawPath(v.getAttribute('src')); v.removeAttribute('src'); if (!p) return;
-    v.dataset.path = p; v.preload = 'none'; v.setAttribute('playsinline',''); attObs.observe(v);
+    v.dataset.path = p; v.preload = 'none'; v.setAttribute('playsinline',''); attObs.observe(v); if (isPriv(p)) v.closest('.att').classList.add('priv');
   });
   root.querySelectorAll('a.file').forEach(function(a){
     var p = rawPath(a.getAttribute('href')); if (!p) return;
@@ -652,7 +671,7 @@ function openBrowse(kind, year){
   B.list=list; B.shown=0; B.cur=''; B.grid=null; $('b-body').innerHTML='';
   bMore(); window.scrollTo(0,0);
 }
-function tileHtml(it,i){ return '<div class="tile" data-b="'+i+'">'+esc(it[5])+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
+function tileHtml(it,i){ return '<div class="tile'+(isPriv(mediaPath(it))?' priv':'')+'" data-b="'+i+'">'+esc(it[5])+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
 function bMore(){
   var kind=B.kind, list=B.list, body=$('b-body'), grid=kind==='i'||kind==='v';
   var end=Math.min(list.length, B.shown+(grid?240:150)), frag=document.createDocumentFragment(), tmp=document.createElement('div');
@@ -672,6 +691,106 @@ var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.is
   if(e.target.tagName==='AUDIO'){ tempLink(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
   else { thumb(mediaPath(it),'w256h256').then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
 $('b-body').addEventListener('click', function(e){ var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], esc(fmtName(c[1]))+' · '+dayTime(it[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a>'); });
+
+// ------------------------------------------------------------------ private photos: blurred until unlocked with Face ID / Touch ID or a password
+// A viewing screen inside this app only: the files themselves stay as they are in Dropbox and in the Mac archive pages.
+var PRIV = { set:{}, pw:null, cred:null, until:0, t:null, sync:'local' }, PRIV_TTL = 5*60*1000, PRIV_PATH = ARCHIVE + '/viewer-private.json';
+function pkey(p){ return String(p).toLowerCase(); }
+function privLocked(){ return Date.now() > PRIV.until; }
+function isPriv(path){ return !!PRIV.set[pkey(path)] && privLocked(); }
+function privCount(){ return Object.keys(PRIV.set).length; }
+function b64(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
+function unb64(s){ return Uint8Array.from(atob(s), function(c){ return c.charCodeAt(0); }); }
+function privLoadLocal(){ try{ var j=JSON.parse(localStorage.getItem('priv_v1')||'{}'); PRIV.set=j.set||{}; PRIV.pw=j.pw||null; }catch(e){} try{ PRIV.cred=localStorage.getItem('priv_cred')||null; }catch(e){} }
+function privSaveLocal(){ try{ localStorage.setItem('priv_v1', JSON.stringify({set:PRIV.set, pw:PRIV.pw})); }catch(e){} }
+async function privLoad(){
+  privLoadLocal();
+  try { var j=JSON.parse(await download(PRIV_PATH)); if(j && j.set){ PRIV.set=j.set; if(j.pw) PRIV.pw=j.pw; PRIV.sync='dropbox'; privSaveLocal(); } } catch(e){}
+  applyPriv();
+}
+async function uploadText(path, text){
+  await dbxFetch('https://content.dropboxapi.com/2/files/upload', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path, mode:'overwrite', mute:true}), 'Content-Type':'application/octet-stream'}, body:text});
+}
+async function privSave(){
+  privSaveLocal();
+  try { await uploadText(PRIV_PATH, JSON.stringify({v:1, set:PRIV.set, pw:PRIV.pw})); PRIV.sync='dropbox'; }
+  catch(e){ PRIV.sync='local'; setStatus('Private list saved on this device only; Dropbox refused the write ('+friendly(e)+')', true); }
+}
+async function pwHash(pw, salt){ var k=await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']); return b64(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:salt, iterations:120000}, k, 256)); }
+async function pwSet(pw){ var salt=crypto.getRandomValues(new Uint8Array(16)); PRIV.pw={salt:b64(salt.buffer), hash:await pwHash(pw, salt)}; }
+async function pwCheck(pw){ return !!PRIV.pw && (await pwHash(pw, unb64(PRIV.pw.salt)))===PRIV.pw.hash; }
+function bioAvailable(){ try { return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function(){ return false; }) : Promise.resolve(false); } catch(e){ return Promise.resolve(false); } }
+async function bioEnroll(){
+  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'archive-owner', displayName:'Archive owner'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required'}, timeout:60000, attestation:'none'}});
+  PRIV.cred=b64(c.rawId); try{ localStorage.setItem('priv_cred', PRIV.cred); }catch(e){}
+}
+async function bioVerify(){
+  await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname, allowCredentials:[{type:'public-key', id:unb64(PRIV.cred), transports:['internal']}], userVerification:'required', timeout:60000}});
+}
+var PV_GO=null;
+function pvShow(o){
+  return new Promise(function(res){
+    $('pv-h').textContent=o.title; $('pv-p').textContent=o.text||''; $('pv-e').textContent='';
+    var a=$('pv-a'), b=$('pv-b'); a.value=''; b.value=''; a.classList.toggle('hidden', !o.input); b.classList.toggle('hidden', !o.confirm);
+    var box=$('pv-btns'); box.innerHTML='';
+    o.buttons.forEach(function(bt){ var el=document.createElement('button'); el.type='button'; el.textContent=bt.label; if(!bt.primary) el.className='ghost';
+      el.addEventListener('click', function(){ Promise.resolve().then(function(){ return bt.fn(a.value, b.value); }).then(function(r){ if(r===undefined) return; pvHide(); res(r); }, function(err){ $('pv-e').textContent = err && err.name==='NotAllowedError' ? 'Not confirmed' : friendly(err); }); });
+      box.appendChild(el); });
+    PV_GO=function(){ var p=box.querySelector('button:not(.ghost)'); if(p) p.click(); };
+    $('pv').className='on'; if(o.input) setTimeout(function(){ a.focus(); }, 60);
+  });
+}
+function pvHide(){ $('pv').className=''; PV_GO=null; $('pv-a').value=''; $('pv-b').value=''; }
+['pv-a','pv-b'].forEach(function(id){ $(id).addEventListener('keydown', function(e){ if(e.key==='Enter'&&PV_GO){ e.preventDefault(); PV_GO(); } }); });
+function bioDeclined(){ try { return Date.now() - (+localStorage.getItem('priv_bio_no')||0) < 7*86400e3; } catch(e){ return false; } }
+async function bioOffer(){
+  if(bioDeclined()) return false;
+  return pvShow({title:'Use Face ID / Touch ID?', text:'On this device, unlock private photos with Face ID or Touch ID instead of typing the password.', buttons:[
+    {label:'Not now', fn:function(){ try{ localStorage.setItem('priv_bio_no', String(Date.now())); }catch(e){} return false; }},
+    {label:'Set up', primary:true, fn:async function(){ await bioEnroll(); return true; }}]});
+}
+async function privSetup(){
+  var bio = await bioAvailable();
+  var ok = await pvShow({title:'Private photos', text:'Choose a password. It unlocks private photos on any device'+(bio ? '; on this one you can also use Face ID or Touch ID.' : '.'), input:true, confirm:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    {label:'Save', primary:true, fn:async function(a,b){ if(a.length<4){ $('pv-e').textContent='Use at least 4 characters'; return; } if(a!==b){ $('pv-e').textContent='The two passwords differ'; return; } await pwSet(a); return true; }}]});
+  if(!ok) return false;
+  if(bio) await bioOffer();
+  unlocked(); return true;
+}
+async function unlock(){
+  if(!privLocked()) return true;
+  if(!PRIV.pw && !PRIV.cred) return true;
+  if(PRIV.cred){ try { await bioVerify(); unlocked(); return true; } catch(e){} }
+  var offer = !PRIV.cred && !!PRIV.pw && await bioAvailable();
+  var r = await pvShow({title:'Private photos', text:'Enter the password to show private photos for 5 minutes. They hide again when you leave the app.', input:!!PRIV.pw, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    PRIV.cred ? {label:'Face ID / Touch ID', fn:async function(){ await bioVerify(); return true; }} : null,
+    PRIV.pw ? {label:'Unlock', primary:true, fn:async function(a){ if(!(await pwCheck(a))){ $('pv-e').textContent='Wrong password'; return; } return true; }} : null].filter(Boolean)});
+  if(!r) return false;
+  unlocked();
+  if(offer) await bioOffer();
+  return true;
+}
+function unlocked(){ PRIV.until=Date.now()+PRIV_TTL; clearTimeout(PRIV.t); PRIV.t=setTimeout(applyPriv, PRIV_TTL+200); applyPriv(); }
+function lockNow(){ PRIV.until=0; clearTimeout(PRIV.t); applyPriv(); }
+function applyPriv(){
+  var n=privCount(), locked=privLocked();
+  document.querySelectorAll('.lockb').forEach(function(b){ b.classList.toggle('hidden', !n); b.innerHTML = locked ? '&#128274;' : '&#128275;'; b.title = locked ? n+' private · tap to unlock' : 'Private photos showing · tap to lock'; });
+  document.querySelectorAll('#media .tile').forEach(function(t){ var m=MEDIA_HITS[+t.dataset.i]; t.classList.toggle('priv', !!m && isPriv(mediaPath(m))); });
+  document.querySelectorAll('#b-body .tile').forEach(function(t){ var m=B.list[+t.dataset.b]; t.classList.toggle('priv', !!m && isPriv(mediaPath(m))); });
+  document.querySelectorAll('.att img[data-path], .att video[data-path]').forEach(function(el){ var a=el.closest('.att'); if(a) a.classList.toggle('priv', isPriv(el.dataset.path)); });
+}
+async function togglePriv(path){
+  var k=pkey(path);
+  if(PRIV.set[k]) delete PRIV.set[k];
+  else { if(!PRIV.pw && !PRIV.cred && !(await privSetup())) return; PRIV.set[k]=true; }
+  var b=$('lbp'); if(b) b.textContent = PRIV.set[k] ? 'Remove from private' : 'Mark private';
+  applyPriv(); await privSave();
+}
+document.addEventListener('click', function(e){ var a=e.target.closest && e.target.closest('.att.priv'); if(a){ e.preventDefault(); e.stopPropagation(); unlock(); } }, true);
+document.querySelectorAll('.lockb').forEach(function(b){ b.addEventListener('click', function(){ if(privLocked()) unlock(); else lockNow(); }); });
+document.addEventListener('visibilitychange', function(){ if(document.hidden && !privLocked()) lockNow(); });
 
 // ------------------------------------------------------------------ routing
 function show(id){ ['connect','index','conv','bview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
@@ -700,6 +819,7 @@ if (location.search.indexOf('mock=1') >= 0) {
     if (ep === 'files/get_thumbnail_batch') return {entries: arg.entries.map(function(){ return {'.tag':'failure'}; })};
     throw new Error('mock: ' + ep);
   };
+  uploadText = async function(){};
   thumb = function(path){ return /\.(jpe?g|png|gif|webp)$/i.test(path) ? Promise.resolve(localUrl(path)) : Promise.reject(new Error('mock')); };
   download = async function(path, as){ var r = await fetch(localUrl(path)); if (!r.ok) throw new Error(r.status + ' ' + path); return as === 'blob' ? r.blob() : r.text(); };
 }
@@ -712,6 +832,7 @@ if (location.search.indexOf('mock=1') >= 0) {
   if (!TOK.refresh) { show('connect'); return; }
   show('index');
   try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) { show('connect'); } return; }
+  privLoad();
   route();
 })();
 })();
