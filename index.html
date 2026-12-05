@@ -385,7 +385,7 @@ async function openLb(path, kind, caption){
     var link = await tempLink(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
     $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" target="_blank" rel="noopener">Open original</a>';
-  } catch(err) { $('lbc').textContent = 'Could not load: ' + err.message; }
+  } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
 $('media').addEventListener('click', function(e){
@@ -465,15 +465,17 @@ function rawPath(href){ // "../raw/Attachments/…" (URL-encoded) -> Dropbox pat
   var m = href.match(/^(?:\.\.\/)?(raw\/.*)$/); if (!m) return null;
   return ARCHIVE + '/' + decodeURIComponent(m[1]);
 }
+function friendly(err){ var m = String(err && err.message || err); if (m.indexOf('not_found') >= 0) return 'Not in Dropbox yet (still uploading from the Mac)'; if (m.indexOf('unsupported') >= 0) return 'No preview for this file type'; return 'Could not load (' + m.slice(0, 80) + ')'; }
+function notYet(el, err){ var d = document.createElement('span'); d.className = 'missing'; d.textContent = (el.alt || el.getAttribute('data-name') || 'Attachment') + ': ' + friendly(err); var host = el.closest('.att') || el.parentNode; if (host) host.replaceChildren(d); }
 var attObs = new IntersectionObserver(function(es){
   es.forEach(function(e){
     if(!e.isIntersecting) return;
     attObs.unobserve(e.target);
     var el = e.target, path = el.dataset.path;
     if (el.tagName === 'IMG') {
-      thumb(path, 'w640h480').then(function(src){ el.src = src; }, function(){ tempLink(path).then(function(l){ el.src = l; }, function(){ el.alt = 'could not load'; }); });
+      thumb(path, 'w640h480').then(function(src){ el.src = src; }, function(){ tempLink(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); }); });
     } else if (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') {
-      tempLink(path).then(function(l){ el.src = l; }, function(){});
+      tempLink(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); });
     }
   });
 }, {rootMargin:'300px'});
@@ -491,7 +493,7 @@ function wireAttachments(root){
   root.querySelectorAll('a.file').forEach(function(a){
     var p = rawPath(a.getAttribute('href')); if (!p) return;
     a.removeAttribute('href');
-    a.addEventListener('click', function(ev){ ev.preventDefault(); tempLink(p).then(function(l){ window.open(l, '_blank'); }, function(err){ setStatus('Could not open: '+err.message, true); }); });
+    a.addEventListener('click', function(ev){ ev.preventDefault(); tempLink(p).then(function(l){ window.open(l, '_blank'); }, function(err){ setStatus(friendly(err), true); }); });
   });
 }
 
