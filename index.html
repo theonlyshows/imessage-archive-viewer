@@ -135,19 +135,20 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 #connect p{color:var(--muted);font-size:14px}
 .prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0}
 .prog div{height:100%;background:var(--me);width:0;transition:width .3s}
+body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .stats { display:none; }
 </style>
 </head><body>
 
 <div id="connect" class="hidden">
   <h1>iMessage Archive</h1>
-  <p>This page reads the archive in your Dropbox folder <b id="c-path"></b>. Nothing is stored anywhere else: the search index is cached in this browser, and photos and videos stream straight from Dropbox.</p>
+  <p>This page reads the encrypted archive in your Dropbox folder <b id="c-path"></b>. Every file there is encrypted; it is decrypted on this device only, after you unlock with the archive passphrase or Face ID. Nothing readable is stored anywhere else.</p>
   <button id="c-btn">Connect Dropbox</button>
   <p id="c-err" class="hidden" style="color:#d33"></p>
 </div>
 
 <div id="index" class="hidden">
   <div id="top">
-    <div class="titlebar"><h1>iMessage Archive</h1><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
+    <div class="titlebar"><h1>iMessage Archive</h1><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button><button class="ghost small" id="vlock" title="Lock the archive">Lock</button><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
     <div class="search">
       <input id="q" type="search" placeholder="Search — a name, a number, or words from a message" autocomplete="off" enterkeyhint="search">
       <div class="dates"><label>From<span class="ph">Any date</span><input id="from" type="date"></label><label>To<span class="ph">Any date</span><input id="to" type="date"></label><button id="clear" type="button" class="ghost">Clear</button></div>
@@ -193,7 +194,7 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 'use strict';
 // ------------------------------------------------------------------ config
 var APP_KEY = '9jrqr8jiphhcef5';
-var ARCHIVE = '/iMessage Archive';               // folder in your Dropbox
+var ARCHIVE = '/iMessage Archive Encrypted';     // folder in your Dropbox (encrypted archive, format IMA1)
 var REDIRECT = location.origin + location.pathname;
 var $ = function(id){ return document.getElementById(id); };
 var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
@@ -259,34 +260,132 @@ async function download(path, as){
   var r = await dbxFetch('https://content.dropboxapi.com/2/files/download', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path})}});
   return as === 'blob' ? r.blob() : r.text();
 }
-var TMP = {};   // path -> {link, exp}
-async function tempLink(path){
-  var c = TMP[path]; if (c && Date.now() < c.exp) return c.link;
-  var j = await rpc('files/get_temporary_link', {path:path});
-  TMP[path] = {link:j.link, exp: Date.now() + 3.5*3600*1000};
-  return j.link;
+// ------------------------------------------------------------------ vault: keys, opaque names, decryption (format IMA1)
+var VAULT = { keys:null, hkdf:null, nameKey:null, mk:null, hiddenAt:0 }, LOCK_AFTER = 15*60*1000;
+var TE = new TextEncoder(), TD = new TextDecoder(), MK_AAD = TE.encode('imessage-archive/mk');
+function hex(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=(a[i]<16?'0':'')+a[i].toString(16); return s; }
+function b64(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
+function unb64(s){ return Uint8Array.from(atob(s), function(c){ return c.charCodeAt(0); }); }
+function hkdfBits(base, salt, info, n){ return crypto.subtle.deriveBits({name:'HKDF', hash:'SHA-256', salt:salt, info:TE.encode(info)}, base, n*8); }
+function aesKey(raw){ return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']); }
+async function pbkdf2Key(secret, salt, iter){ var k=await crypto.subtle.importKey('raw', TE.encode(secret), 'PBKDF2', false, ['deriveBits']); return aesKey(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:salt, iterations:iter}, k, 256)); }
+function unwrapMk(kek, w){ return crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(w.iv), additionalData:MK_AAD}, kek, unb64(w.ct)); }
+async function wrapMk(kek, mk){ var iv=crypto.getRandomValues(new Uint8Array(12)); return {iv:b64(iv.buffer), ct:b64(await crypto.subtle.encrypt({name:'AES-GCM', iv:iv, additionalData:MK_AAD}, kek, mk))}; }
+async function vaultOpen(mk){
+  var hk=await crypto.subtle.importKey('raw', mk, 'HKDF', false, ['deriveBits']);
+  var nk=await hkdfBits(hk, new Uint8Array(0), 'imessage-archive/name', 32);
+  VAULT.mk=mk; VAULT.hkdf=hk; VAULT.nameKey=await crypto.subtle.importKey('raw', nk, {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  NAME_CACHE={}; swSend(); applyVaultUi();
 }
-// thumbnails, batched 25 at a time (Dropbox converts HEIC to JPEG for us)
-var THUMB_Q = [], THUMB_T = null, THUMB_CACHE = {};
-function thumb(path, size){
-  if (THUMB_CACHE[path]) return THUMB_CACHE[path];
-  return THUMB_CACHE[path] = new Promise(function(res, rej){
-    THUMB_Q.push({path:path, size:size || 'w256h256', res:res, rej:rej});
-    if (!THUMB_T) THUMB_T = setTimeout(flushThumbs, 60);
-  });
+function vaultLocked(){ return !VAULT.hkdf; }
+var NAME_CACHE={};
+async function encName(logical){ var n=NAME_CACHE[logical]; if(!n){ n=hex(await crypto.subtle.sign('HMAC', VAULT.nameKey, TE.encode(logical))).slice(0,32); NAME_CACHE[logical]=n; } return n; }
+async function encPath(logical){ var n=await encName(logical); return ARCHIVE+'/o/'+n.slice(0,2)+'/'+n; }
+function parseHeader(buf){ var v=new DataView(buf); if(buf.byteLength<33||v.getUint32(0)!==0x494D4131||v.getUint8(4)!==1) throw new Error('not an encrypted archive file'); return {cs:v.getUint32(5), len:Number(v.getBigUint64(9)), id:buf.slice(17,33), aad:buf.slice(0,33)}; }
+async function fileKey(h){ return aesKey(await hkdfBits(VAULT.hkdf, h.id, 'imessage-archive/file', 32)); }
+function ivOf(i){ var iv=new Uint8Array(12); new DataView(iv.buffer).setUint32(8, i); return iv; }
+async function decryptAll(buf){
+  var h=parseHeader(buf), k=await fileKey(h), out=new Uint8Array(h.len), off=33, pos=0, i=0;
+  while(off<buf.byteLength){ var end=Math.min(buf.byteLength, off+h.cs+16); var p=await crypto.subtle.decrypt({name:'AES-GCM', iv:ivOf(i), additionalData:h.aad}, k, buf.slice(off,end)); out.set(new Uint8Array(p), pos); pos+=p.byteLength; off=end; i++; }
+  if(pos!==h.len) throw new Error('short file'); return out.buffer;
 }
-async function flushThumbs(){
-  THUMB_T = null;
-  var batch = THUMB_Q.splice(0, 25);
-  if (THUMB_Q.length) THUMB_T = setTimeout(flushThumbs, 60);
-  try {
-    var j = await rpc('files/get_thumbnail_batch', {entries: batch.map(function(b){ return {path:b.path, format:'jpeg', size:b.size, mode:'bestfit'}; })});
-    j.entries.forEach(function(e, i){
-      if (e['.tag'] === 'success') batch[i].res('data:image/jpeg;base64,' + e.thumbnail);
-      else { delete THUMB_CACHE[batch[i].path]; batch[i].rej(new Error(e['.tag'])); }
-    });
-  } catch(err) { batch.forEach(function(b){ delete THUMB_CACHE[b.path]; b.rej(err); }); }
+async function encryptAll(data){
+  var id=crypto.getRandomValues(new Uint8Array(16)), cs=1048576, hdr=new Uint8Array(33); hdr.set([0x49,0x4D,0x41,0x31,1]); var v=new DataView(hdr.buffer); v.setUint32(5,cs); v.setBigUint64(9, BigInt(data.length)); hdr.set(id,17);
+  var k=await fileKey({id:id.buffer}), parts=[hdr], i=0, total=33;
+  for(var off=0; off<data.length; off+=cs, i++){ var c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv:ivOf(i), additionalData:hdr}, k, data.subarray(off, off+cs))); parts.push(c); total+=c.length; }
+  var out=new Uint8Array(total), pos=0; parts.forEach(function(p){ out.set(p,pos); pos+=p.length; }); return out.buffer;
 }
+var INFLIGHT=0, QUEUE=[];
+function slot(){ return new Promise(function(res){ if(INFLIGHT<6){ INFLIGHT++; res(); } else QUEUE.push(res); }); }
+function release(){ INFLIGHT--; var n=QUEUE.shift(); if(n){ INFLIGHT++; n(); } }
+async function downloadEnc(logical){
+  var path=await encPath(logical); await slot();
+  try { var r=await dbxFetch('https://content.dropboxapi.com/2/files/download', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path})}}); return await r.arrayBuffer(); }
+  finally { release(); }
+}
+async function uploadEnc(logical, bytes){
+  var path=await encPath(logical), body=await encryptAll(bytes);
+  await dbxFetch('https://content.dropboxapi.com/2/files/upload', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path, mode:'overwrite', mute:true}), 'Content-Type':'application/octet-stream'}, body:body});
+}
+async function readBytes(logical){ if(vaultLocked()) throw new Error('locked'); return decryptAll(await downloadEnc(logical)); }
+async function readText(logical){ return TD.decode(await readBytes(logical)); }
+var MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',tif:'image/tiff',tiff:'image/tiff',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4',m4a:'audio/mp4',caf:'audio/x-caf',mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',amr:'audio/amr',pdf:'application/pdf',txt:'text/plain',vcf:'text/vcard'};
+function mimeOf(name){ var e=String(name).split('.').pop().toLowerCase(); return MIME[e]||'application/octet-stream'; }
+var URLS=[];
+async function readUrl(logical){ var u=URL.createObjectURL(new Blob([await readBytes(logical)], {type:mimeOf(logical)})); URLS.push(u); if(URLS.length>400) URL.revokeObjectURL(URLS.shift()); return u; }
+// video and audio: streamed through the service worker (range requests on decrypted chunks); whole-file fallback without it
+function swOn(){ return !!(navigator.serviceWorker && navigator.serviceWorker.controller); }
+var SW_MODE = {mode:'dropbox'};
+function swSend(){ if(!swOn()) return; var m={type:'vault', hkdf:VAULT.hkdf, archive:ARCHIVE, mode:SW_MODE.mode, base:SW_MODE.base||null, token:TOK.access, exp:TOK.exp}; navigator.serviceWorker.controller.postMessage(m); }
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function(e){ var d=e.data||{}; if(d.type==='need-vault'){ if(vaultLocked()) return; token().then(swSend, function(){}); } });
+async function mediaUrl(logical){ if(swOn() && !vaultLocked()){ await token(); swSend(); return '__enc/'+(await encName(logical))+'/'+encodeURIComponent(logical.split('/').pop()); } return readUrl(logical); }
+// thumbnails: made by the archiver (512 px JPEG), stored encrypted next to the originals
+var THUMB_CACHE = {};
+function thumb(logical){ var c=THUMB_CACHE[logical]; if(c) return c; return THUMB_CACHE[logical]=readUrl('thumbs/'+logical+'.jpg').catch(function(e){ delete THUMB_CACHE[logical]; throw e; }); }
+
+// ---- unlock: passphrase, recovery key, or Face ID / Touch ID (WebAuthn PRF) on this device
+async function loadKeys(){ if(VAULT.keys) return VAULT.keys; VAULT.keys=JSON.parse(await download(ARCHIVE+'/keys.json')); return VAULT.keys; }
+function bioStored(){ try{ return JSON.parse(localStorage.getItem('enc_bio')||'null'); }catch(e){ return null; } }
+async function prfSecret(cred, salt){
+  var a=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname, allowCredentials:[{type:'public-key', id:unb64(cred), transports:['internal']}], userVerification:'required', timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
+  var r=a.getClientExtensionResults(); if(!r.prf||!r.prf.results||!r.prf.results.first) throw new Error('no prf'); return r.prf.results.first;
+}
+async function prfKek(secret){ var k=await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']); return aesKey(await hkdfBits(k, new Uint8Array(0), 'imessage-archive/bio', 32)); }
+async function bioEnrollVault(){
+  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'archive-owner', displayName:'Archive owner'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'}, timeout:60000, attestation:'none', extensions:{prf:{}}}});
+  var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer)}, kek;
+  if(ext.prf && ext.prf.enabled){ kek=await prfKek(await prfSecret(cred, salt)); rec.prf=true; }
+  else { var db=await idb(), dk=await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); await cachePut(db, {path:'__devicekey', key:dk}); kek=dk; rec.prf=false; }
+  rec.w=await wrapMk(kek, VAULT.mk); localStorage.setItem('enc_bio', JSON.stringify(rec));
+}
+async function bioUnlockVault(){
+  var rec=bioStored(); if(!rec) throw new Error('not enrolled'); var kek;
+  if(rec.prf) kek=await prfKek(await prfSecret(rec.cred, unb64(rec.salt)));
+  else { await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname, allowCredentials:[{type:'public-key', id:unb64(rec.cred), transports:['internal']}], userVerification:'required', timeout:60000}}); var r=await cacheGet(await idb(), '__devicekey'); if(!r) throw new Error('device key missing'); kek=r.key; }
+  return unwrapMk(kek, rec.w);
+}
+function vbioDeclined(){ try { return Date.now() - (+localStorage.getItem('enc_bio_no')||0) < 7*86400e3; } catch(e){ return false; } }
+async function offerBioVault(){
+  if(vbioDeclined()) return;
+  await pvShow({title:'Use Face ID / Touch ID?', text:'On this device, unlock the archive with Face ID or Touch ID instead of typing the passphrase.', buttons:[
+    {label:'Not now', fn:function(){ try{ localStorage.setItem('enc_bio_no', String(Date.now())); }catch(e){} return false; }},
+    {label:'Set up', primary:true, fn:async function(){ await bioEnrollVault(); return true; }}]});
+}
+async function unlockVault(){
+  if(!vaultLocked()) return true;
+  var keys=await loadKeys(), rec=bioStored(), bio=await bioAvailable(), useRec=false;
+  if(rec){ try { await vaultOpen(await bioUnlockVault()); return true; } catch(e){ if(e && e.name==='NotAllowedError'){} } }
+  var ok=await pvShow({title:'Unlock archive', text:'Enter the archive passphrase.', ph:'Passphrase', input:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    rec ? {label:'Face ID / Touch ID', fn:async function(){ await vaultOpen(await bioUnlockVault()); return true; }} : null,
+    {label:'Recovery key', fn:function(){ useRec=!useRec; $('pv-a').placeholder=useRec?'Recovery key':'Passphrase'; $('pv-a').value=''; $('pv-p').textContent=useRec?'Enter the recovery key that was printed when the archive was created.':'Enter the archive passphrase.'; }},
+    {label:'Unlock', primary:true, fn:async function(a){
+      if(!a){ $('pv-e').textContent='Type the '+(useRec?'recovery key':'passphrase'); return; }
+      $('pv-e').textContent='Checking…'; var mk;
+      try { mk = useRec ? await unwrapMk(await pbkdf2Key(a.replace(/[-\s]/g,'').toUpperCase(), unb64(keys.rec_salt), keys.rec_iter), keys.mk_rec)
+                        : await unwrapMk(await pbkdf2Key(a, unb64(keys.salt), keys.iter), keys.mk_pw); }
+      catch(e){ $('pv-e').textContent='Wrong '+(useRec?'recovery key':'passphrase'); return; }
+      await vaultOpen(mk); return true; }}].filter(Boolean)});
+  if(!ok) return false;
+  if(!rec && bio) await offerBioVault();
+  return true;
+}
+function lockVault(){
+  VAULT.hkdf=null; VAULT.mk=null; VAULT.nameKey=null; NAME_CACHE={};
+  URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS=[]; THUMB_CACHE={}; CONV_CACHE={}; CV.fname=null; CV.chunks=null;
+  META=null; SH={}; MD={}; CONV=[]; LINKS=null; B.items=null; B.built=null; MEDIA_HITS=[];
+  if(swOn()) navigator.serviceWorker.controller.postMessage({type:'lock'});
+  $('thread').innerHTML=''; $('b-body').innerHTML=''; $('convs').innerHTML=''; $('media').innerHTML=''; $('msgs').innerHTML=''; $('stats').textContent='';
+  if(location.hash) location.hash=''; applyVaultUi(); setStatus('Archive locked.');
+}
+function applyVaultUi(){ var L=vaultLocked(); var b=$('vlock'); b.textContent = L ? 'Unlock' : 'Lock'; b.title = L ? 'Unlock the archive' : 'Lock the archive'; document.body.classList.toggle('locked', L); }
+async function unlockAndLoad(){
+  if(!(await unlockVault())) { setStatus('Archive locked. Tap Unlock to open it.'); return false; }
+  try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) show('connect'); return false; }
+  privLoad(); return true;
+}
+$('vlock').addEventListener('click', function(){ if(vaultLocked()) unlockAndLoad().then(function(ok){ if(ok) route(); }); else lockVault(); });
+document.addEventListener('visibilitychange', function(){ if(document.hidden) VAULT.hiddenAt=Date.now(); else if(VAULT.hiddenAt && !vaultLocked() && Date.now()-VAULT.hiddenAt>LOCK_AFTER) lockVault(); });
 
 // ------------------------------------------------------------------ index cache (IndexedDB)
 function idb(){
@@ -306,30 +405,32 @@ window.ARCHIVE_SHARD = function(n, rows){ for (var i=0;i<rows.length;i++) rows[i
 window.ARCHIVE_MEDIA = function(n, rows){ MD[n] = rows; };
 function runJs(text){ (new Function(text))(); }
 
+function pad4(n){ return ('000'+n).slice(-4); }
 async function loadIndex(force){
+  if(vaultLocked()) throw new Error('locked');
   var db = null; try { db = await idb(); } catch(e){}
   setStatus('Checking Dropbox…');
-  var entries = [], res = await rpc('files/list_folder', {path: ARCHIVE + '/search'});
-  entries = entries.concat(res.entries);
-  while (res.has_more) { res = await rpc('files/list_folder/continue', {cursor: res.cursor}); entries = entries.concat(res.entries); }
-  entries = entries.filter(function(e){ return e['.tag'] === 'file' && /\.js$/.test(e.name); });
-  entries.sort(function(a,b){ return a.name < b.name ? -1 : 1; });
-  var meta = entries.filter(function(e){ return e.name === 'meta.js'; });
-  var rest = entries.filter(function(e){ return e.name !== 'meta.js'; });
-  entries = meta.concat(rest);
+  var metaL = 'search/meta.js', md = await rpc('files/get_metadata', {path: await encPath(metaL)}), rev = md.rev, fetched = 0;
+  async function get(logical){
+    var rec = db && !force ? await cacheGet(db, 'enc:' + logical) : null;
+    if (rec && rec.rev === rev) return rec.buf;
+    var buf = await downloadEnc(logical); fetched++;
+    if (db) await cachePut(db, {path:'enc:' + logical, rev:rev, buf:buf});
+    return buf;
+  }
+  META = null; SH = {}; MD = {};
+  runJs(TD.decode(await decryptAll(await get(metaL))));
+  if (!META) throw new Error('meta.js could not be read from ' + ARCHIVE);
+  var names = [], n;
+  for (n=1;n<=META.shards;n++) names.push('search/shard-' + pad4(n) + '.js');
+  for (n=1;n<=(META.media_shards||0);n++) names.push('search/media-' + pad4(n) + '.js');
   var prog = $('prog'); prog.classList.remove('hidden');
-  var done = 0, fetched = 0;
-  for (var i=0;i<entries.length;i++){
-    var e = entries[i], rec = db && !force ? await cacheGet(db, e.path_lower) : null;
-    var text;
-    if (rec && rec.rev === e.rev) text = rec.text;
-    else { text = await download(e.path_lower); fetched++; if (db) await cachePut(db, {path:e.path_lower, rev:e.rev, text:text}); }
-    runJs(text);
-    done++; prog.firstChild.style.width = (100*done/entries.length) + '%';
-    setStatus('Loading search index… ' + done + ' / ' + entries.length + (fetched ? ' (' + fetched + ' downloaded)' : ' (cached)'));
+  for (var i=0;i<names.length;i++){
+    runJs(TD.decode(await decryptAll(await get(names[i]))));
+    prog.firstChild.style.width = (100*(i+1)/names.length) + '%';
+    setStatus('Loading search index… ' + (i+1) + ' / ' + names.length + (fetched ? ' (' + fetched + ' downloaded)' : ' (cached, decrypting)'));
   }
   prog.classList.add('hidden');
-  if (!META) throw new Error('meta.js not found in ' + ARCHIVE + '/search');
   CONV = [];
   for (var k=0;k<META.conversations.length;k++){ var c = META.conversations[k], h = (c[1]+' '+c[2]).toLowerCase(); CONV.push({hay:h, dig:h.replace(/\D/g,'')}); }
   $('stats').textContent = num(META.conversations.length)+' conversations · '+num(META.messages)+' messages · '+num(META.media||0)+' photos & videos · '+day(META.first)+' – '+day(META.last)+' · archived '+META.generated;
@@ -364,7 +465,7 @@ function snippet(text, low, ts){
   return (a>0?'…':'')+esc(text.slice(a,pos))+'<mark>'+esc(text.slice(pos,pos+len))+'</mark>'+esc(text.slice(pos+len,b))+(b<text.length?'…':'');
 }
 var MEDIA_HITS = [];
-function mediaPath(m){ return ARCHIVE + '/' + decodeURIComponent(m[3]); }
+function mediaPath(m){ return decodeURIComponent(m[3]); }
 function update(){
   if(!META) return;
   if(B.built!==META.last){ B.built=META.last; LINKS=null; B.items=null; buildYPills(); buildBrowse(); setTimeout(function(){ (window.requestIdleCallback||function(f){ f(); })(function(){ buildLinks(); }); }, 1500); }
@@ -440,7 +541,7 @@ var tileObs = new IntersectionObserver(function(es){
     if(!e.isIntersecting) return;
     tileObs.unobserve(e.target);
     var m = MEDIA_HITS[+e.target.dataset.i]; if(!m) return;
-    thumb(mediaPath(m), 'w256h256').then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){});
+    thumb(mediaPath(m)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){});
   });
 }, {rootMargin:'200px'});
 function observeTile(el){ if(el) tileObs.observe(el); }
@@ -450,9 +551,10 @@ async function openLb(path, kind, caption){
   if (isPriv(path) && !(await unlock())) return;
   $('lbm').innerHTML = ''; $('lbc').textContent = 'Loading…'; $('lb').className = 'on';
   try {
-    var link = await tempLink(path);
+    var name = path.split('/').pop(), link = kind==='v' ? await mediaUrl(path) : await readUrl(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
-    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" target="_blank" rel="noopener">Open original</a><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
+    var im = $('lbm').querySelector('img'); if (im) im.onerror = function(){ im.onerror = null; thumb(path).then(function(u){ im.src = u; }, function(){}); };
+    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" download="'+esc(name)+'">Save original</a><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
   } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
@@ -488,7 +590,7 @@ async function openConv(fname, rid){
   try {
     var parsed = CONV_CACHE[fname];
     if (!parsed) {
-      var html = await download(ARCHIVE + '/conversations/' + fname);
+      var html = await readText('conversations/' + fname);
       var doc = new DOMParser().parseFromString(html, 'text/html');
       var main = doc.querySelector('main.thread');
       var chunks = [], cur = null;
@@ -587,12 +689,12 @@ $('cq').addEventListener('focus', function(){ if(CQ.hits.length) $('cq-list').cl
 $('cq-next').addEventListener('click', function(){ cqGo(CQ.pos+1); });
 $('cq-prev').addEventListener('click', function(){ cqGo(CQ.pos-1); });
 $('cq-list').addEventListener('click', function(e){ var a=e.target.closest('a.row'); if(!a) return; e.preventDefault(); cqGo(+a.dataset.i); });
-function rawPath(href){ // "../raw/Attachments/…" (URL-encoded) -> Dropbox path
+function rawPath(href){ // "../raw/Attachments/…" (URL-encoded) -> logical path in the archive
   if (!href) return null;
   var m = href.match(/^(?:\.\.\/)?(raw\/.*)$/); if (!m) return null;
-  return ARCHIVE + '/' + decodeURIComponent(m[1]);
+  return decodeURIComponent(m[1]);
 }
-function friendly(err){ var m = String(err && err.message || err); if (m.indexOf('not_found') >= 0) return 'Not in Dropbox yet (still uploading from the Mac)'; if (m.indexOf('unsupported') >= 0) return 'No preview for this file type'; return 'Could not load (' + m.slice(0, 80) + ')'; }
+function friendly(err){ var m = String(err && err.message || err); if (m.indexOf('not_found') >= 0) return 'Not in Dropbox yet (still uploading from the Mac)'; if (m === 'locked') return 'Archive is locked'; if (m.indexOf('unsupported') >= 0) return 'No preview for this file type'; return 'Could not load (' + m.slice(0, 80) + ')'; }
 function notYet(el, err){ var d = document.createElement('span'); d.className = 'missing'; d.textContent = (el.alt || el.getAttribute('data-name') || 'Attachment') + ': ' + friendly(err); var host = el.closest('.att') || el.parentNode; if (host) host.replaceChildren(d); }
 var attObs = new IntersectionObserver(function(es){
   es.forEach(function(e){
@@ -600,9 +702,9 @@ var attObs = new IntersectionObserver(function(es){
     attObs.unobserve(e.target);
     var el = e.target, path = el.dataset.path;
     if (el.tagName === 'IMG') {
-      thumb(path, 'w640h480').then(function(src){ el.src = src; }, function(){ tempLink(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); }); });
+      thumb(path).then(function(src){ el.src = src; }, function(){ readUrl(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); }); });
     } else if (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') {
-      tempLink(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); });
+      mediaUrl(path).then(function(l){ el.src = l; }, function(err){ notYet(el, err); });
     }
   });
 }, {rootMargin:'300px'});
@@ -625,7 +727,7 @@ function wireAttachments(root){
   root.querySelectorAll('a.file').forEach(function(a){
     var p = rawPath(a.getAttribute('href')); if (!p) return;
     a.removeAttribute('href');
-    a.addEventListener('click', function(ev){ ev.preventDefault(); tempLink(p).then(function(l){ window.open(l, '_blank'); }, function(err){ setStatus(friendly(err), true); }); });
+    a.addEventListener('click', function(ev){ ev.preventDefault(); readUrl(p).then(function(l){ var d=document.createElement('a'); d.href=l; d.download=p.split('/').pop(); document.body.appendChild(d); d.click(); d.remove(); }, function(err){ setStatus(friendly(err), true); }); });
   });
 }
 
@@ -688,29 +790,26 @@ function bMore(){
   if(end<list.length){ more=document.createElement('button'); more.id='b-more'; more.className='ghost'; more.type='button'; more.textContent='Show more · '+num(list.length-end)+' left'; more.addEventListener('click', bMore); body.appendChild(more); }
 }
 var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.isIntersecting) return; bObs.unobserve(e.target); var it=B.list[+e.target.dataset.b]; if(!it) return;
-  if(e.target.tagName==='AUDIO'){ tempLink(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
-  else { thumb(mediaPath(it),'w256h256').then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
+  if(e.target.tagName==='AUDIO'){ mediaUrl(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
+  else { thumb(mediaPath(it)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
 $('b-body').addEventListener('click', function(e){ var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], esc(fmtName(c[1]))+' · '+dayTime(it[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a>'); });
 
 // ------------------------------------------------------------------ private photos: blurred until unlocked with Face ID / Touch ID or a password
 // A viewing screen inside this app only: the files themselves stay as they are in Dropbox and in the Mac archive pages.
-var PRIV = { set:{}, pw:null, cred:null, until:0, t:null, sync:'local' }, PRIV_TTL = 5*60*1000, PRIV_PATH = ARCHIVE + '/viewer-private.json';
-function pkey(p){ return String(p).toLowerCase(); }
+var PRIV = { set:{}, pw:null, cred:null, until:0, t:null, sync:'local' }, PRIV_TTL = 5*60*1000, PRIV_PATH = 'viewer-private.json';
+function pkey(p){ return String(p).toLowerCase().replace(/^\/imessage archive\//, ''); }
+function privKeys(set){ var o={}; Object.keys(set||{}).forEach(function(k){ o[pkey(k)]=true; }); return o; }
 function privLocked(){ return Date.now() > PRIV.until; }
 function isPriv(path){ return !!PRIV.set[pkey(path)] && privLocked(); }
 function privCount(){ return Object.keys(PRIV.set).length; }
-function b64(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
-function unb64(s){ return Uint8Array.from(atob(s), function(c){ return c.charCodeAt(0); }); }
-function privLoadLocal(){ try{ var j=JSON.parse(localStorage.getItem('priv_v1')||'{}'); PRIV.set=j.set||{}; PRIV.pw=j.pw||null; }catch(e){} try{ PRIV.cred=localStorage.getItem('priv_cred')||null; }catch(e){} }
+function privLoadLocal(){ try{ var j=JSON.parse(localStorage.getItem('priv_v1')||'{}'); PRIV.set=privKeys(j.set); PRIV.pw=j.pw||null; }catch(e){} try{ PRIV.cred=localStorage.getItem('priv_cred')||null; }catch(e){} }
 function privSaveLocal(){ try{ localStorage.setItem('priv_v1', JSON.stringify({set:PRIV.set, pw:PRIV.pw})); }catch(e){} }
 async function privLoad(){
   privLoadLocal();
-  try { var j=JSON.parse(await download(PRIV_PATH)); if(j && j.set){ PRIV.set=j.set; if(j.pw) PRIV.pw=j.pw; PRIV.sync='dropbox'; privSaveLocal(); } } catch(e){}
+  try { var j=JSON.parse(await readText(PRIV_PATH)); if(j && j.set){ PRIV.set=privKeys(j.set); if(j.pw) PRIV.pw=j.pw; PRIV.sync='dropbox'; privSaveLocal(); } } catch(e){}
   applyPriv();
 }
-async function uploadText(path, text){
-  await dbxFetch('https://content.dropboxapi.com/2/files/upload', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path, mode:'overwrite', mute:true}), 'Content-Type':'application/octet-stream'}, body:text});
-}
+async function uploadText(path, text){ await uploadEnc(path, TE.encode(text)); }
 async function privSave(){
   privSaveLocal();
   try { await uploadText(PRIV_PATH, JSON.stringify({v:1, set:PRIV.set, pw:PRIV.pw})); PRIV.sync='dropbox'; }
@@ -731,7 +830,7 @@ var PV_GO=null;
 function pvShow(o){
   return new Promise(function(res){
     $('pv-h').textContent=o.title; $('pv-p').textContent=o.text||''; $('pv-e').textContent='';
-    var a=$('pv-a'), b=$('pv-b'); a.value=''; b.value=''; a.classList.toggle('hidden', !o.input); b.classList.toggle('hidden', !o.confirm);
+    var a=$('pv-a'), b=$('pv-b'); a.value=''; b.value=''; a.placeholder=o.ph||'Password'; a.classList.toggle('hidden', !o.input); b.classList.toggle('hidden', !o.confirm);
     var box=$('pv-btns'); box.innerHTML='';
     o.buttons.forEach(function(bt){ var el=document.createElement('button'); el.type='button'; el.textContent=bt.label; if(!bt.primary) el.className='ghost';
       el.addEventListener('click', function(){ Promise.resolve().then(function(){ return bt.fn(a.value, b.value); }).then(function(r){ if(r===undefined) return; pvHide(); res(r); }, function(err){ $('pv-e').textContent = err && err.name==='NotAllowedError' ? 'Not confirmed' : friendly(err); }); });
@@ -804,7 +903,7 @@ function route(){
   else { show('index'); if (META) { update(); requestAnimationFrame(function(){ window.scrollTo(0, IDX_Y); }); } }
 }
 window.addEventListener('hashchange', route);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function(){});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function(){});
 
 
 // ------------------------------------------------------------------ local test mode (?mock=1): read ./archive instead of Dropbox
@@ -813,14 +912,13 @@ if (location.search.indexOf('mock=1') >= 0) {
   var localUrl = function(path){ return LOCAL + path.slice(ARCHIVE.length + 1).split('/').map(encodeURIComponent).join('/'); };
   TOK.refresh = 'mock'; TOK.access = 'mock'; TOK.exp = Date.now() + 1e9;
   saveTok = function(){};
+  SW_MODE = {mode:'local', base: location.origin + location.pathname.replace(/[^\/]*$/, '') + LOCAL};
   rpc = async function(ep, arg){
-    if (ep === 'files/list_folder') { var html = await (await fetch(localUrl(arg.path) + '/')).text(); var names = [], re = /href="([^"]+\.js)"/g, m; while ((m = re.exec(html))) names.push(decodeURIComponent(m[1])); return {entries: names.map(function(n){ return {'.tag':'file', name:n, path_lower:(arg.path + '/' + n), rev:'local-' + n}; }), has_more:false}; }
-    if (ep === 'files/get_temporary_link') return {link: localUrl(arg.path)};
-    if (ep === 'files/get_thumbnail_batch') return {entries: arg.entries.map(function(){ return {'.tag':'failure'}; })};
+    if (ep === 'files/get_metadata') { var r = await fetch(localUrl(arg.path), {method:'HEAD'}); if (!r.ok) throw new Error('not_found ' + arg.path); return {rev: 'local-' + (r.headers.get('Last-Modified')||'') + '-' + (r.headers.get('Content-Length')||'')}; }
     throw new Error('mock: ' + ep);
   };
-  uploadText = async function(){};
-  thumb = function(path){ return /\.(jpe?g|png|gif|webp)$/i.test(path) ? Promise.resolve(localUrl(path)) : Promise.reject(new Error('mock')); };
+  uploadEnc = async function(){};
+  downloadEnc = async function(logical){ var r = await fetch(localUrl(await encPath(logical))); if (!r.ok) throw new Error(r.status + ' not_found ' + logical); return r.arrayBuffer(); };
   download = async function(path, as){ var r = await fetch(localUrl(path)); if (!r.ok) throw new Error(r.status + ' ' + path); return as === 'blob' ? r.blob() : r.text(); };
 }
 
@@ -830,9 +928,8 @@ if (location.search.indexOf('mock=1') >= 0) {
   $('c-btn').addEventListener('click', function(){ login().catch(function(e){ $('c-err').textContent = e.message; $('c-err').classList.remove('hidden'); }); });
   try { await handleRedirect(); } catch(e) { show('connect'); $('c-err').textContent = e.message; $('c-err').classList.remove('hidden'); return; }
   if (!TOK.refresh) { show('connect'); return; }
-  show('index');
-  try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) { show('connect'); } return; }
-  privLoad();
+  show('index'); applyVaultUi();
+  if (!(await unlockAndLoad())) return;
   route();
 })();
 })();
