@@ -71,7 +71,8 @@ button.small{padding:4px 10px;font-size:13px}
 #pv .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 #pv .btns button{min-height:42px}
 .titlebar{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.titlebar h1{font-size:18px;margin:0;flex:1}
+.titlebar h1{font-size:18px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:400px){.titlebar button.small{padding:4px 7px;font-size:12px}}
 .stats{color:var(--muted);font-size:12px;margin:6px 0 10px}
 h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:22px 2px 4px}
 .row{display:block;padding:11px 6px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--fg)}
@@ -100,13 +101,46 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 .cvs .n{font-size:12px;color:var(--muted);white-space:nowrap;min-width:3.5em;text-align:center}
 .cvs button{min-height:38px;min-width:42px;font-size:20px;line-height:1;padding:0}
 #cq-list{max-height:45vh;overflow-y:auto;border-top:1px solid var(--line);margin-top:8px}
+.chead{display:block}
+#cmedia{padding-top:8px}
+#cmedia a{font-size:12px;padding:5px 10px}
+/* wide screens (iPad, foldables, landscape): header on two short rows instead of four */
+@media (min-width:640px){
+  #conv .chead{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}
+  #conv .chead .bar{flex:1 1 300px;min-width:0}
+  #conv .chead .cvs{flex:1 1 320px;padding-top:0}
+  #conv .chead #cq-list{flex:1 1 100%}
+  #conv .cnav{display:flex;gap:12px;align-items:center}
+  #conv .cnav #years{flex:1 1 auto;min-width:0}
+  #conv .cnav #cmedia{flex:0 1 auto;max-width:60%}
+  #cq-list{max-height:40vh}
+  #index .titlebar{margin-bottom:6px}
+  #index .search{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:8px 14px}
+  #index .search #q{flex:1 1 300px;order:0}
+  #index .search .dates{flex:1 1 320px;order:1;min-width:0}
+  #index .search #ypills{flex:1 1 360px;order:2;min-width:0}
+  #index .search #browse{flex:0 1 auto;order:3;min-width:0;max-width:none}
+}
+/* short screens (phone landscape, half-open foldables): tighter header so the messages get the height */
+@media (max-height:540px){
+  #top{padding-top:calc(4px + var(--sat));padding-bottom:6px}
+  #years,#cmedia,.cvs,.pills{padding-top:5px}
+  .bar .back{padding:4px 6px 4px 0}
+  .bar h1{font-size:16px}
+  .bar .sub{display:none}
+  #index .titlebar h1{font-size:16px}
+  .search #q{font-size:16px;padding:8px 12px}
+  .search .dates input[type=date],.search .dates label .ph,.search .dates button{height:36px;line-height:36px;min-height:36px}
+  #cq-list{max-height:34vh}
+  .year{margin-top:18px}
+}
 #cq-list .row{padding:8px 6px;cursor:pointer}
 .m .b mark{background:var(--hit);color:var(--hit-fg);border-radius:3px;padding:0 1px}
 .thread{max-width:820px;margin:0 auto;padding:12px 14px calc(40px + var(--sab));display:flex;flex-direction:column}
 .year{font-size:20px;margin:28px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .day{align-self:center;font-size:12px;color:var(--muted);margin:18px 0 6px}
 .sys{align-self:center;font-size:12px;color:var(--muted);margin:6px 0;font-style:italic}
-.m{max-width:80%;margin:2px 0;display:flex;flex-direction:column}
+.m{max-width:min(80%,560px);margin:2px 0;display:flex;flex-direction:column}
 .m.me{align-self:flex-end;align-items:flex-end}
 .m.them{align-self:flex-start;align-items:flex-start}
 .m .s{font-size:11px;color:var(--muted);margin:6px 10px 1px}
@@ -168,7 +202,7 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
 
 <div id="bview" class="hidden">
   <div id="top">
-    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
+    <div class="bar"><a class="back" id="b-back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <nav id="b-years" class="pills"></nav>
   </div>
   <div class="wrap" id="b-body"></div>
@@ -176,10 +210,10 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
 
 <div id="conv" class="hidden">
   <div id="top">
-    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
+    <div class="chead"><div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <div class="cvs"><input id="cq" type="search" placeholder="Search this conversation" autocomplete="off" enterkeyhint="search"><span class="n" id="cq-n"></span><button id="cq-prev" type="button" class="ghost small" title="Previous match">&#8249;</button><button id="cq-next" type="button" class="ghost small" title="Next match">&#8250;</button></div>
-    <div id="cq-list" class="hidden"></div>
-    <nav id="years"></nav>
+    <div id="cq-list" class="hidden"></div></div>
+    <div class="cnav"><nav id="years"></nav><nav id="cmedia" class="pills brow hidden"></nav></div>
   </div>
   <div id="cv-status" class="hidden"></div>
   <main class="thread" id="thread"></main>
@@ -582,7 +616,7 @@ var CONV_CACHE = {};  // fname -> parsed {title, sub, foot, chunks:[{year, nodes
 async function openConv(fname, rid){
   show('conv');
   if (fname !== CV.fname) cqReset();
-  $('thread').innerHTML = ''; $('years').innerHTML = ''; $('cv-foot').textContent = '';
+  $('thread').innerHTML = ''; $('years').innerHTML = ''; $('cv-foot').textContent = ''; $('cmedia').innerHTML=''; $('cmedia').classList.add('hidden');
   var idx = -1; if (META) for (var i=0;i<META.conversations.length;i++) if (META.conversations[i][0]===fname) { idx=i; break; }
   $('cv-title').textContent = idx>=0 ? fmtName(META.conversations[idx][1]) : fname;
   $('cv-sub').textContent = idx>=0 ? fmtNum(META.conversations[idx][2]) : '';
@@ -604,6 +638,7 @@ async function openConv(fname, rid){
     }
     CV.fname = fname; CV.chunks = parsed.chunks;
     $('cv-foot').textContent = parsed.foot;
+    buildConvMedia(fname, idx);
     var nav = $('years');
     parsed.chunks.forEach(function(ch, i){
       if (!ch.year) return;
@@ -739,7 +774,7 @@ function markYPills(){ var y=pillYear(); Array.prototype.forEach.call($('ypills'
 $('ypills').addEventListener('click', function(e){ var a=e.target.closest('a'); if(!a) return; e.preventDefault(); var y=a.dataset.y; $('from').value=y?y+'-01-01':''; $('to').value=y?y+'-12-31':''; datePh(); update(); });
 
 // ------------------------------------------------------------------ browse: photos / videos / links / audio by month
-var B = { kind:null, items:null, list:[], year:null }, LINKS=null;
+var B = { kind:null, items:null, list:[], year:null, ci:null, fname:null }, LINKS=null;
 var B_NAMES={i:'Photos',v:'Videos',l:'Links',a:'Audio messages'};
 function kindSlug(k){ return {i:'photos',v:'videos',l:'links',a:'audio'}[k]; }
 function kindOf(slug){ return {photos:'i',videos:'v',links:'l',audio:'a'}[slug]; }
@@ -756,19 +791,36 @@ function buildLinks(){
   var a=$('browse').querySelector('[data-k="l"]'); if(a) a.textContent='Links ('+num(LINKS.length)+')';
   return LINKS;
 }
-function browseItems(kind){ var out = kind==='l' ? buildLinks() : mediaOfKind(kind); if(kind!=='l') out.sort(function(a,b){ return b[2]-a[2]; }); return out; }
+function browseItems(kind, ci){ var out = kind==='l' ? buildLinks() : mediaOfKind(kind); if(ci!==null&&ci!==undefined) out=out.filter(function(it){ return it[0]===ci; }); if(kind!=='l') out.sort(function(a,b){ return b[2]-a[2]; }); return out; }
+function bHref(kind, y, fname){ return (fname ? '#cb/'+encodeURIComponent(fname)+'/' : '#b/') + kindSlug(kind) + (y ? '/'+y : ''); }
+function convIndex(fname){ if(!META) return -1; for(var i=0;i<META.conversations.length;i++) if(META.conversations[i][0]===fname) return i; return -1; }
+function shortName(n){ n=fmtName(n).replace(/[^\p{L}\p{N}\s()+.,@'-]/gu,'').replace(/\s+/g,' ').trim(); return n.length>22 ? n.slice(0,20)+'…' : n; }
+// pills under the year row inside a conversation: this conversation's photos / videos / links / audio
+function buildConvMedia(fname, idx){
+  var nav=$('cmedia'); nav.innerHTML=''; nav.classList.add('hidden'); if(idx<0||!META) return;
+  var cnt={i:0,v:0,a:0,l:0}; for(var n=1;n<=(META.media_shards||0);n++){ var mr=MD[n]||[]; for(var i=0;i<mr.length;i++) if(mr[i][0]===idx && cnt[mr[i][4]]!==undefined) cnt[mr[i][4]]++; }
+  if(LINKS){ for(var j=0;j<LINKS.length;j++) if(LINKS[j][0]===idx) cnt.l++; }
+  function draw(){ var h=''; ['i','v','l','a'].forEach(function(k){ if(!cnt[k]) return; h+='<a href="'+bHref(k,null,fname)+'">'+B_NAMES[k].replace('Audio messages','Audio')+' ('+num(cnt[k])+')</a>'; }); nav.innerHTML=h; nav.classList.toggle('hidden', !h); }
+  draw();
+  if(!LINKS){ setTimeout(function(){ if(CV.fname!==fname) return; buildLinks(); cnt.l=0; for(var j=0;j<LINKS.length;j++) if(LINKS[j][0]===idx) cnt.l++; draw(); }, 400); }
+}
 function linkRow(it,i){ var c=META.conversations[it[0]], u=it[4], href=/^https?:/i.test(u)?u:'http://'+u, host=href.replace(/^https?:\/\//i,'').split('/')[0].replace(/^www\./,''); return '<div class="row lrow"><a href="'+esc(href)+'" target="_blank" rel="noopener"><div class="top"><span class="name">'+esc(host)+'</span><span class="when">'+dayTime(it[2])+'</span></div><div class="url">'+esc(u)+'</div></a><div class="snip">'+esc(it[3])+' in '+esc(fmtName(c[1]))+' · <a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a></div></div>'; }
 function audioRow(it,i){ var c=META.conversations[it[0]]; return '<div class="row arow"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+dayTime(it[2])+'</span></div><audio controls preload="none" data-b="'+i+'"></audio><div class="snip"><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a></div></div>'; }
-function openBrowse(kind, year){
+function openBrowse(kind, year, fname){
   show('bview'); $('b-title').textContent=B_NAMES[kind];
+  var ci = fname ? convIndex(fname) : null; if(ci===-1) ci=null;
+  var back=$('b-back');
+  if(fname && ci!==null){ back.href='#c/'+encodeURIComponent(fname)+(CV.fname===fname && CV.current!==null ? '/y'+CV.current : ''); back.textContent='‹ '+shortName(META.conversations[ci][1]); }
+  else { back.href='#'; back.textContent='‹ All'; }
   if(!META){ $('b-sub').textContent='Loading…'; $('b-body').innerHTML=''; $('b-years').innerHTML=''; return; }
-  var items = (B.kind===kind && B.items) ? B.items : browseItems(kind); B.kind=kind; B.items=items;
+  var items = (B.kind===kind && B.ci===ci && B.items) ? B.items : browseItems(kind, ci); B.kind=kind; B.items=items; B.ci=ci; B.fname=fname||null;
   var ys={}, order=[]; items.forEach(function(it){ var y=new Date(it[2]*1000).getFullYear(); if(!ys[y]){ ys[y]=0; order.push(y); } ys[y]++; });
   order.sort(function(a,b){ return b-a; });
-  if(!order.length){ $('b-years').innerHTML=''; $('b-sub').textContent='None in the archive yet'; $('b-body').innerHTML=''; B.list=[]; return; }
+  var scope = ci!==null ? fmtName(META.conversations[ci][1])+' · ' : '';
+  if(!order.length){ $('b-years').innerHTML=''; $('b-sub').textContent=scope+'None in the archive yet'; $('b-body').innerHTML=''; B.list=[]; return; }
   year = (year && ys[year]) ? +year : order[0]; B.year=year;
-  $('b-sub').textContent=num(items.length)+' in all · '+num(ys[year])+' in '+year;
-  $('b-years').innerHTML=order.map(function(y){ return '<a href="#b/'+kindSlug(kind)+'/'+y+'"'+(y===year?' class="on"':'')+'>'+y+'</a>'; }).join('');
+  $('b-sub').textContent=scope+num(items.length)+' in all · '+num(ys[year])+' in '+year;
+  $('b-years').innerHTML=order.map(function(y){ return '<a href="'+bHref(kind,y,fname)+'"'+(y===year?' class="on"':'')+'>'+y+'</a>'; }).join('');
   var list=[]; items.forEach(function(it){ if(new Date(it[2]*1000).getFullYear()===year) list.push(it); });
   B.list=list; B.shown=0; B.cur=''; B.grid=null; $('b-body').innerHTML='';
   bMore(); window.scrollTo(0,0);
@@ -898,6 +950,8 @@ function route(){
   var h = location.hash;
   var m = h.match(/^#c\/([^\/]+)(?:\/(.+))?$/);
   var b = h.match(/^#b\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
+  var cb = h.match(/^#cb\/([^\/]+)\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
+  if (cb) { openBrowse(kindOf(cb[2]), cb[3], decodeURIComponent(cb[1])); return; }
   if (b) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openBrowse(kindOf(b[1]), b[2]); return; }
   if (m) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openConv(decodeURIComponent(m[1]), m[2] ? decodeURIComponent(m[2]) : null); }
   else { show('index'); if (META) { update(); requestAnimationFrame(function(){ window.scrollTo(0, IDX_Y); }); } }
