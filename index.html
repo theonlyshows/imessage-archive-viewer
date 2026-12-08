@@ -347,6 +347,29 @@ var MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',web
 function mimeOf(name){ var e=String(name).split('.').pop().toLowerCase(); return MIME[e]||'application/octet-stream'; }
 var URLS=[];
 async function readUrl(logical){ var u=URL.createObjectURL(new Blob([await readBytes(logical)], {type:mimeOf(logical)})); URLS.push(u); if(URLS.length>400) URL.revokeObjectURL(URLS.shift()); return u; }
+// save an original: the share sheet where Web Share takes files (iOS, iPadOS: Save to Files / Save Video, then back to the app),
+// else a download link. A home-screen web app has no browser chrome, so an <a download> there strands the user on Safari's
+// "Open in…" page. Safari only allows share() inside a tap's activation window, which an async fetch can outlive: then the
+// bytes are kept and the next tap shares at once. The extension goes lowercase so iOS doesn't add a second one (IMG.MOV.mov).
+var SAVED={};
+async function saveFile(logical, el){
+  var name=logical.split('/').pop().replace(/\.([A-Za-z0-9]+)$/, function(m,e){ return '.'+e.toLowerCase(); }), type=mimeOf(name);
+  var label=el ? (el.dataset.label || (el.dataset.label=el.textContent)) : '';
+  if(el) el.textContent='Preparing…';
+  try {
+    var bytes=SAVED[logical] || (SAVED[logical]=await readBytes(logical));
+    if(navigator.share && navigator.canShare){
+      var f=new File([bytes], name, {type:type});
+      if(navigator.canShare({files:[f]})){
+        try { await navigator.share({files:[f]}); delete SAVED[logical]; return true; }
+        catch(e){ if(e && e.name==='AbortError'){ delete SAVED[logical]; return false; } if(e && e.name==='NotAllowedError'){ if(el) el.textContent='Ready \u2014 tap again to save'; else setStatus('Ready \u2014 tap Save again'); return false; } throw e; }
+      }
+    }
+    var u=URL.createObjectURL(new Blob([bytes], {type:type})), d=document.createElement('a'); d.href=u; d.download=name; document.body.appendChild(d); d.click(); d.remove();
+    setTimeout(function(){ URL.revokeObjectURL(u); }, 60000); delete SAVED[logical]; return true;
+  } catch(err){ setStatus(friendly(err), true); return false; }
+  finally { if(el && el.textContent==='Preparing…') el.textContent=label; }
+}
 // video and audio: streamed through the service worker (range requests on decrypted chunks); whole-file fallback without it
 function swOn(){ return !!(navigator.serviceWorker && navigator.serviceWorker.controller); }
 var SW_MODE = {mode:'dropbox'};
@@ -585,10 +608,10 @@ async function openLb(path, kind, caption){
   if (isPriv(path) && !(await unlock())) return;
   $('lbm').innerHTML = ''; $('lbc').textContent = 'Loading…'; $('lb').className = 'on';
   try {
-    var name = path.split('/').pop(), link = kind==='v' ? await mediaUrl(path) : await readUrl(path);
+    var link = kind==='v' ? await mediaUrl(path) : await readUrl(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
     var im = $('lbm').querySelector('img'); if (im) im.onerror = function(){ im.onerror = null; thumb(path).then(function(u){ im.src = u; }, function(){}); };
-    $('lbc').innerHTML = caption + '<br><a href="'+esc(link)+'" download="'+esc(name)+'">Save original</a><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
+    $('lbc').innerHTML = caption + '<br><button type="button" class="ghost small" id="lbs" data-p="'+esc(path)+'">Save original</button><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
   } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
@@ -598,7 +621,7 @@ $('media').addEventListener('click', function(e){
   var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
   openLb(mediaPath(m), m[4], esc(fmtName(c[1]))+' · '+dayTime(m[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>');
 });
-$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
+$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target.id==='lbs'){ saveFile(e.target.dataset.p, e.target); return; } if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLb(); });
 var timer=null;
 $('q').addEventListener('input', function(){ clearTimeout(timer); timer=setTimeout(update,180); });
@@ -762,7 +785,7 @@ function wireAttachments(root){
   root.querySelectorAll('a.file').forEach(function(a){
     var p = rawPath(a.getAttribute('href')); if (!p) return;
     a.removeAttribute('href');
-    a.addEventListener('click', function(ev){ ev.preventDefault(); readUrl(p).then(function(l){ var d=document.createElement('a'); d.href=l; d.download=p.split('/').pop(); document.body.appendChild(d); d.click(); d.remove(); }, function(err){ setStatus(friendly(err), true); }); });
+    a.addEventListener('click', function(ev){ ev.preventDefault(); saveFile(p, a); });
   });
 }
 
@@ -974,6 +997,7 @@ if (location.search.indexOf('mock=1') >= 0) {
   uploadEnc = async function(){};
   downloadEnc = async function(logical){ var r = await fetch(localUrl(await encPath(logical))); if (!r.ok) throw new Error(r.status + ' not_found ' + logical); return r.arrayBuffer(); };
   download = async function(path, as){ var r = await fetch(localUrl(path)); if (!r.ok) throw new Error(r.status + ' ' + path); return as === 'blob' ? r.blob() : r.text(); };
+  window.__test = {saveFile: saveFile, setReadBytes: function(fn){ readBytes = fn; }};
 }
 
 // ------------------------------------------------------------------ boot
