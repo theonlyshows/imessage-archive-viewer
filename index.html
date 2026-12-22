@@ -393,7 +393,7 @@ async function bioEnrollVault(){
   var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer)}, kek;
   if(ext.prf && ext.prf.enabled){ kek=await prfKek(await prfSecret(cred, salt)); rec.prf=true; }
   else { var db=await idb(), dk=await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); await cachePut(db, {path:'__devicekey', key:dk}); kek=dk; rec.prf=false; }
-  rec.w=await wrapMk(kek, VAULT.mk); localStorage.setItem('enc_bio', JSON.stringify(rec));
+  rec.w=await wrapMk(kek, VAULT.mk); localStorage.setItem('enc_bio', JSON.stringify(rec)); localStorage.removeItem('enc_bio_no');
 }
 async function bioUnlockVault(){
   var rec=bioStored(); if(!rec) throw new Error('not enrolled'); var kek;
@@ -402,17 +402,18 @@ async function bioUnlockVault(){
   return unwrapMk(kek, rec.w);
 }
 function vbioDeclined(){ try { return Date.now() - (+localStorage.getItem('enc_bio_no')||0) < 7*86400e3; } catch(e){ return false; } }
-async function offerBioVault(){
+function bioWhy(e){ return e && e.name==='NotAllowedError' ? 'it was cancelled, or the passkey is no longer on this device' : String(e && e.message || e).slice(0, 100); }
+async function offerBioVault(again){
   if(vbioDeclined()) return;
-  await pvShow({title:'Use Face ID / Touch ID?', text:'On this device, unlock the archive with Face ID or Touch ID instead of typing the passphrase.', buttons:[
+  await pvShow({title: again ? 'Set up Face ID / Touch ID again?' : 'Use Face ID / Touch ID?', text: again ? 'The saved passkey did not unlock the archive. Setting it up again makes a new passkey for this device.' : 'On this device, unlock the archive with Face ID or Touch ID instead of typing the passphrase.', buttons:[
     {label:'Not now', fn:function(){ try{ localStorage.setItem('enc_bio_no', String(Date.now())); }catch(e){} return false; }},
     {label:'Set up', primary:true, fn:async function(){ await bioEnrollVault(); return true; }}]});
 }
 async function unlockVault(){
   if(!vaultLocked()) return true;
-  var keys=await loadKeys(), rec=bioStored(), bio=await bioAvailable(), useRec=false;
-  if(rec){ try { await vaultOpen(await bioUnlockVault()); return true; } catch(e){ if(e && e.name==='NotAllowedError'){} } }
-  var ok=await pvShow({title:'Unlock archive', text:'Enter the archive passphrase.', ph:'Passphrase', input:true, buttons:[
+  var keys=await loadKeys(), rec=bioStored(), bio=await bioAvailable(), useRec=false, bioErr=null, typed=false;
+  if(rec){ try { await vaultOpen(await bioUnlockVault()); return true; } catch(e){ bioErr=e; } }
+  var asked=pvShow({title:'Unlock archive', text:'Enter the archive passphrase.', ph:'Passphrase', input:true, buttons:[
     {label:'Cancel', fn:function(){ return false; }},
     rec ? {label:'Face ID / Touch ID', fn:async function(){ await vaultOpen(await bioUnlockVault()); return true; }} : null,
     {label:'Recovery key', fn:function(){ useRec=!useRec; $('pv-a').placeholder=useRec?'Recovery key':'Passphrase'; $('pv-a').value=''; $('pv-p').textContent=useRec?'Enter the recovery key that was printed when the archive was created.':'Enter the archive passphrase.'; }},
@@ -422,9 +423,10 @@ async function unlockVault(){
       try { mk = useRec ? await unwrapMk(await pbkdf2Key(a.replace(/[-\s]/g,'').toUpperCase(), unb64(keys.rec_salt), keys.rec_iter), keys.mk_rec)
                         : await unwrapMk(await pbkdf2Key(a, unb64(keys.salt), keys.iter), keys.mk_pw); }
       catch(e){ $('pv-e').textContent='Wrong '+(useRec?'recovery key':'passphrase'); return; }
-      await vaultOpen(mk); return true; }}].filter(Boolean)});
-  if(!ok) return false;
-  if(!rec && bio) await offerBioVault();
+      await vaultOpen(mk); typed=true; return true; }}].filter(Boolean)});
+  if(bioErr) $('pv-e').textContent='Face ID / Touch ID did not work ('+bioWhy(bioErr)+'). Try it again, or enter the passphrase to set it up again.';
+  if(!(await asked)) return false;
+  if(typed && bio) await offerBioVault(!!rec);   // a saved passkey that failed gets replaced; otherwise it would fail on every load
   return true;
 }
 function lockVault(){
@@ -467,8 +469,10 @@ async function loadIndex(force){
   if(vaultLocked()) throw new Error('locked');
   var db = null; try { db = await idb(); } catch(e){}
   setStatus('Checking Dropbox…');
-  var metaL = 'search/meta.js', md = await rpc('files/get_metadata', {path: await encPath(metaL)}), rev = md.rev, fetched = 0;
-  async function get(logical){
+  // each file is cached under its own revision: Dropbox uploads an update file by file, so meta.js can be new while a shard is still old
+  var metaL = 'search/meta.js', fetched = 0;
+  async function revOf(logical){ var path = await encPath(logical); await slot(); try { return (await rpc('files/get_metadata', {path: path})).rev; } finally { release(); } }
+  async function get(logical, rev){
     var rec = db && !force ? await cacheGet(db, 'enc:' + logical) : null;
     if (rec && rec.rev === rev) return rec.buf;
     var buf = await downloadEnc(logical); fetched++;
@@ -476,14 +480,15 @@ async function loadIndex(force){
     return buf;
   }
   META = null; SH = {}; MD = {};
-  runJs(TD.decode(await decryptAll(await get(metaL))));
+  runJs(TD.decode(await decryptAll(await get(metaL, await revOf(metaL)))));
   if (!META) throw new Error('meta.js could not be read from ' + ARCHIVE);
   var names = [], n;
   for (n=1;n<=META.shards;n++) names.push('search/shard-' + pad4(n) + '.js');
   for (n=1;n<=(META.media_shards||0);n++) names.push('search/media-' + pad4(n) + '.js');
+  var revs = await Promise.all(names.map(revOf));
   var prog = $('prog'); prog.classList.remove('hidden');
   for (var i=0;i<names.length;i++){
-    runJs(TD.decode(await decryptAll(await get(names[i]))));
+    runJs(TD.decode(await decryptAll(await get(names[i], revs[i]))));
     prog.firstChild.style.width = (100*(i+1)/names.length) + '%';
     setStatus('Loading search index… ' + (i+1) + ' / ' + names.length + (fetched ? ' (' + fetched + ' downloaded)' : ' (cached, decrypting)'));
   }
