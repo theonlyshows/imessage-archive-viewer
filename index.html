@@ -467,8 +467,10 @@ async function loadIndex(force){
   if(vaultLocked()) throw new Error('locked');
   var db = null; try { db = await idb(); } catch(e){}
   setStatus('Checking Dropbox…');
-  var metaL = 'search/meta.js', md = await rpc('files/get_metadata', {path: await encPath(metaL)}), rev = md.rev, fetched = 0;
-  async function get(logical){
+  // each file is cached under its own revision: Dropbox uploads an update file by file, so meta.js can be new while a shard is still old
+  var metaL = 'search/meta.js', fetched = 0;
+  async function revOf(logical){ var path = await encPath(logical); await slot(); try { return (await rpc('files/get_metadata', {path: path})).rev; } finally { release(); } }
+  async function get(logical, rev){
     var rec = db && !force ? await cacheGet(db, 'enc:' + logical) : null;
     if (rec && rec.rev === rev) return rec.buf;
     var buf = await downloadEnc(logical); fetched++;
@@ -476,14 +478,15 @@ async function loadIndex(force){
     return buf;
   }
   META = null; SH = {}; MD = {};
-  runJs(TD.decode(await decryptAll(await get(metaL))));
+  runJs(TD.decode(await decryptAll(await get(metaL, await revOf(metaL)))));
   if (!META) throw new Error('meta.js could not be read from ' + ARCHIVE);
   var names = [], n;
   for (n=1;n<=META.shards;n++) names.push('search/shard-' + pad4(n) + '.js');
   for (n=1;n<=(META.media_shards||0);n++) names.push('search/media-' + pad4(n) + '.js');
+  var revs = await Promise.all(names.map(revOf));
   var prog = $('prog'); prog.classList.remove('hidden');
   for (var i=0;i<names.length;i++){
-    runJs(TD.decode(await decryptAll(await get(names[i]))));
+    runJs(TD.decode(await decryptAll(await get(names[i], revs[i]))));
     prog.firstChild.style.width = (100*(i+1)/names.length) + '%';
     setStatus('Loading search index… ' + (i+1) + ' / ' + names.length + (fetched ? ' (' + fetched + ' downloaded)' : ' (cached, decrypting)'));
   }
