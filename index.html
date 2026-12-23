@@ -169,6 +169,28 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 #connect p{color:var(--muted);font-size:14px}
 .prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0}
 .prog div{height:100%;background:var(--me);width:0;transition:width .3s}
+/* selecting photos */
+.sech{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tile,.month{-webkit-touch-callout:none}
+.tile{-webkit-user-select:none;user-select:none}
+.selecting .tile{touch-action:pan-y}
+.selecting .tile::before{content:"";position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.3);box-shadow:0 0 3px rgba(0,0,0,.5);z-index:3;pointer-events:none;display:flex;align-items:center;justify-content:center;font:700 14px/1 -apple-system,Arial,sans-serif;color:#fff}
+.selecting .tile.sel{box-shadow:inset 0 0 0 4px var(--me)}
+.selecting .tile.sel::before{content:"\2713";background:var(--me)}
+.selecting .tile.sel img{inset:9%;width:82%;height:82%;border-radius:6px}
+.month{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.month button{display:none}
+.selecting .month button{display:block;color:var(--link)}
+#selbar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--line);padding:8px 14px calc(8px + var(--sab));box-shadow:0 -4px 18px rgba(0,0,0,.15)}
+#selbar .in{max-width:980px;margin:0 auto}
+#selbar .r{display:flex;align-items:center;gap:8px;min-height:44px}
+#selbar .n{flex:1;min-width:0;font-weight:600;font-size:15px}
+#selbar .n small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+#selbar .a button{flex:1}
+#selbar button{min-height:40px;padding:0 14px;font-size:15px}
+#selbar button:disabled{opacity:.4}
+body.picking #bview .wrap,body.picking #index .wrap{padding-bottom:calc(150px + var(--sab))}
+@media (min-width:700px){#selbar .in{display:flex;gap:16px}#selbar .in .top2{flex:1}#selbar .a button{flex:none}}
 /* account panel */
 .av{--p:0;position:relative;flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:conic-gradient(#34c759 calc(var(--p)*1%),var(--line) 0);display:inline-flex;align-items:center;justify-content:center}
 .av span{position:absolute;inset:3px;border-radius:50%;background:var(--me);color:#fff;font-weight:600;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--panel)}
@@ -232,14 +254,14 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
     <div class="stats" id="stats"></div>
     <div class="prog hidden" id="prog"><div></div></div>
     <section id="s-conv"><h2 class="sec" id="h-conv">Conversations</h2><div id="convs"></div></section>
-    <section id="s-media"><h2 class="sec" id="h-media">Photos &amp; Videos</h2><div id="media" class="grid"></div><div id="media-more"></div></section>
+    <section id="s-media"><div class="sech"><h2 class="sec" id="h-media">Photos &amp; Videos</h2><button type="button" class="ghost small selb" id="m-sel" aria-pressed="false">Select</button></div><div id="media" class="grid"></div><div id="media-more"></div></section>
     <section id="s-msg"><h2 class="sec" id="h-msg">Messages</h2><div id="msgs"></div></section>
   </div>
 </div>
 
 <div id="bview" class="hidden">
   <div id="top">
-    <div class="bar"><a class="back" id="b-back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
+    <div class="bar"><a class="back" id="b-back" href="#">&#8249; All</a><div class="who"><h1 id="b-title"></h1><div class="sub" id="b-sub"></div></div><button type="button" class="ghost small selb hidden" id="b-sel" aria-pressed="false">Select</button><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <nav id="b-years" class="pills"></nav>
   </div>
   <div class="wrap" id="b-body"></div>
@@ -256,6 +278,8 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
   <main class="thread" id="thread"></main>
   <div class="foot" id="cv-foot"></div>
 </div>
+
+<div id="selbar" class="hidden" role="toolbar" aria-label="Selected photos"></div>
 
 <div id="ac"><div class="sheet" role="dialog" aria-modal="true" aria-label="Account and security" tabindex="-1">
   <button type="button" class="close" id="ac-x" aria-label="Close">&times;</button>
@@ -477,6 +501,7 @@ async function unlockVault(){
   return true;
 }
 function lockVault(){
+  selEnd();
   VAULT.hkdf=null; VAULT.mk=null; VAULT.nameKey=null; NAME_CACHE={};
   URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS=[]; THUMB_CACHE={}; CONV_CACHE={}; CV.fname=null; CV.chunks=null;
   META=null; SH={}; MD={}; CONV=[]; LINKS=null; B.items=null; B.built=null; MEDIA_HITS=[];
@@ -597,6 +622,7 @@ function update(){
     var c=META.conversations[cl[j]];
     return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+day(c[4])+' – '+day(c[5])+'</span></div><div class="snip">'+num(c[3])+' messages'+(c[2]&&c[2]!==c[1]?' · '+esc(fmtNum(c[2])):'')+'</div></a>';
   });
+  if(!active && SEL.view==='index') selEnd();
   if(!active){ $('s-media').style.display='none'; $('s-msg').style.display='none'; setStatus(''); return; }
   if(ts.length===1&&ts[0].length<2){ $('s-media').style.display='none'; $('s-msg').style.display='none'; setStatus('Keep typing…'); return; }
   var hits=[];
@@ -622,6 +648,7 @@ function update(){
     var r=hits[j], c=META.conversations[r[0]];
     return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'/'+r[1]+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+dayTime(r[2])+'</span></div><div class="snip"><b>'+esc(r[3])+':</b> '+snippet(r[4],r[5],ts)+'</div></a>';
   });
+  if(SEL.view==='index') selEnd();
   MEDIA_HITS=[];
   for(n=1;n<=(META.media_shards||0);n++){
     var mr=MD[n]||[];
@@ -668,6 +695,7 @@ async function openLb(path, kind, caption){
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
 $('media').addEventListener('click', function(e){
+  if(selClick(e, 'index')) return;
   var el=e.target; while(el&&el!==this&&!(el.dataset&&el.dataset.i)) el=el.parentNode;
   if(!el||el===this) return;
   var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
@@ -885,6 +913,8 @@ function openBrowse(kind, year, fname){
   var back=$('b-back');
   if(fname && ci!==null){ back.href='#c/'+encodeURIComponent(fname)+(CV.fname===fname && CV.current!==null ? '/y'+CV.current : ''); back.textContent='‹ '+shortName(META.conversations[ci][1]); }
   else { back.href='#'; back.textContent='‹ All'; }
+  if(SEL.view==='bview' && (B.kind!==kind || B.ci!==ci)) selEnd();     // changing the year keeps the selection
+  $('b-sel').classList.toggle('hidden', !META || (kind!=='i' && kind!=='v'));
   if(!META){ $('b-sub').textContent='Loading…'; $('b-body').innerHTML=''; $('b-years').innerHTML=''; return; }
   var items = (B.kind===kind && B.ci===ci && B.items) ? B.items : browseItems(kind, ci); B.kind=kind; B.items=items; B.ci=ci; B.fname=fname||null;
   var ys={}, order=[]; items.forEach(function(it){ var y=new Date(it[2]*1000).getFullYear(); if(!ys[y]){ ys[y]=0; order.push(y); } ys[y]++; });
@@ -896,15 +926,15 @@ function openBrowse(kind, year, fname){
   $('b-years').innerHTML=order.map(function(y){ return '<a href="'+bHref(kind,y,fname)+'"'+(y===year?' class="on"':'')+'>'+y+'</a>'; }).join('');
   var list=[]; items.forEach(function(it){ if(new Date(it[2]*1000).getFullYear()===year) list.push(it); });
   B.list=list; B.shown=0; B.cur=''; B.grid=null; $('b-body').innerHTML='';
-  bMore(); window.scrollTo(0,0);
+  bMore(); window.scrollTo(0,0); selBar();
 }
-function tileHtml(it,i){ return '<div class="tile'+(isPriv(mediaPath(it))?' priv':'')+'" data-b="'+i+'">'+esc(it[5])+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
+function tileHtml(it,i){ return '<div class="tile'+(SEL.set.has(it)?' sel':'')+(isPriv(mediaPath(it))?' priv':'')+'" data-b="'+i+'">'+esc(it[5])+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
 function bMore(){
   var kind=B.kind, list=B.list, body=$('b-body'), grid=kind==='i'||kind==='v';
   var end=Math.min(list.length, B.shown+(grid?240:150)), frag=document.createDocumentFragment(), tmp=document.createElement('div');
   for(var i=B.shown;i<end;i++){
     var it=list[i], ym=new Date(it[2]*1000).toLocaleDateString(undefined,{year:'numeric',month:'long'});
-    if(ym!==B.cur){ B.cur=ym; var h=document.createElement('h2'); h.className='month'; h.textContent=ym; frag.appendChild(h); if(grid){ B.grid=document.createElement('div'); B.grid.className='grid'; frag.appendChild(B.grid); } }
+    if(ym!==B.cur){ B.cur=ym; var h=document.createElement('h2'); h.className='month'; h.textContent=ym; frag.appendChild(h); if(grid){ h.insertAdjacentHTML('beforeend', '<button type="button" class="ghost small" data-from="'+i+'">Select month</button>'); B.grid=document.createElement('div'); B.grid.className='grid'; frag.appendChild(B.grid); } }
     tmp.innerHTML = kind==='l' ? linkRow(it,i) : kind==='a' ? audioRow(it,i) : tileHtml(it,i);
     var el=tmp.firstChild; (grid?B.grid:frag).appendChild(el);
     if(grid) bObs.observe(el); else if(kind==='a') bObs.observe(el.querySelector('audio'));
@@ -917,7 +947,7 @@ function bMore(){
 var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.isIntersecting) return; bObs.unobserve(e.target); var it=B.list[+e.target.dataset.b]; if(!it) return;
   if(e.target.tagName==='AUDIO'){ mediaUrl(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
   else { thumb(mediaPath(it)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
-$('b-body').addEventListener('click', function(e){ var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], esc(fmtName(c[1]))+' · '+dayTime(it[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a>'); });
+$('b-body').addEventListener('click', function(e){ if(selClick(e, 'bview')) return; var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], esc(fmtName(c[1]))+' · '+dayTime(it[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a>'); });
 
 // ------------------------------------------------------------------ private photos: blurred until unlocked with Face ID / Touch ID or a password
 // A viewing screen inside this app only: the files themselves stay as they are in Dropbox and in the Mac archive pages.
@@ -1015,6 +1045,179 @@ async function togglePriv(path){
 document.addEventListener('click', function(e){ var a=e.target.closest && e.target.closest('.att.priv'); if(a){ e.preventDefault(); e.stopPropagation(); unlock(); } }, true);
 document.querySelectorAll('.lockb').forEach(function(b){ b.addEventListener('click', function(){ if(privLocked()) unlock(); else lockNow(); }); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden && !privLocked()) lockNow(); });
+
+// ------------------------------------------------------------------ selecting many photos: tap, drag, long-press, month, all
+// SEL.set holds the media rows themselves, so a selection survives switching years. A sideways drag selects a run of tiles and
+// an up/down swipe still scrolls; a long press starts a drag in any direction. Near the edges a drag scrolls the page.
+var SEL = {view:null, set:new Set(), last:-1, drag:null, noClick:0, job:null};
+function selRoot(v){ return v==='index' ? $('media') : $('b-body'); }
+function selList(){ return SEL.view==='index' ? MEDIA_HITS : B.list; }
+function selTiles(){ return selRoot(SEL.view).getElementsByClassName('tile'); }      // tile n shows list row n
+function selStart(view){
+  if(SEL.view===view) return; selEnd();
+  SEL.view=view; SEL.last=-1; selRoot(view).classList.add('selecting'); document.body.classList.add('picking');
+  var b=$(view==='index'?'m-sel':'b-sel'); b.textContent='Done'; b.setAttribute('aria-pressed','true'); $('selbar').classList.remove('hidden'); selBar();
+}
+function selEnd(){
+  if(!SEL.view) return;
+  var root=selRoot(SEL.view), b=$(SEL.view==='index'?'m-sel':'b-sel');
+  selDragEnd(); if(SEL.job) SEL.job.stop=true; SEL.job=null; SEL.view=null; SEL.set=new Set();
+  root.classList.remove('selecting'); root.querySelectorAll('.tile.sel').forEach(function(t){ t.classList.remove('sel'); });
+  document.body.classList.remove('picking'); b.textContent='Select'; b.setAttribute('aria-pressed','false'); $('selbar').classList.add('hidden'); $('selbar').innerHTML='';
+}
+function selSet(i, on){ var it=selList()[i]; if(!it) return; if(on) SEL.set.add(it); else SEL.set.delete(it); var t=selTiles()[i]; if(t) t.classList.toggle('sel', on); }
+function selMany(from, to){ var l=selList(), all=true, i; for(i=from;i<to;i++) if(!SEL.set.has(l[i])){ all=false; break; } for(i=from;i<to;i++) selSet(i, !all); selBar(); }
+function monthEnd(from){ var l=selList(), k=function(it){ var d=new Date(it[2]*1000); return d.getFullYear()*12+d.getMonth(); }, m=k(l[from]), i=from; while(i<l.length && k(l[i])===m) i++; return i; }
+function selAllOn(){ var l=selList(); return l.length>0 && l.every(function(it){ return SEL.set.has(it); }); }
+function allPrivate(){ var all=SEL.set.size>0; SEL.set.forEach(function(it){ if(!PRIV.set[pkey(mediaPath(it))]) all=false; }); return all; }
+function selBar(note){
+  if(!SEL.view || SEL.job) return;
+  var n=SEL.set.size, off=n?'':' disabled';
+  $('selbar').innerHTML='<div class="in"><div class="r top2"><div class="n" role="status">'+(n?num(n)+' selected':'Select items')+'<small>'+esc(note||(n?'':'Tap, or drag across photos'))+'</small></div>'+
+    '<button type="button" class="ghost" data-s="all">'+(selAllOn()?'Deselect all':'Select all'+(SEL.view==='bview'&&B.year?' '+B.year:''))+'</button></div>'+
+    '<div class="r a"><button type="button" data-s="save"'+off+'>Save'+(n?' '+num(n):'')+'</button><button type="button" class="ghost" data-s="priv"'+off+'>'+(allPrivate()?'Remove from private':'Mark private')+'</button></div></div>';
+}
+function selClick(e, view){                                  // true: the click was used for selecting
+  if(Date.now()<SEL.noClick){ SEL.noClick=0; e.preventDefault(); return true; }
+  if(SEL.view!==view) return false;
+  if(SEL.job) return true;
+  var m=e.target.closest('[data-from]'); if(m){ var f=+m.dataset.from; selMany(f, monthEnd(f)); return true; }
+  var t=e.target.closest('.tile'); if(!t) return !e.target.closest('button');
+  var i=tileNo(t);
+  if(e.shiftKey && SEL.last>=0){ for(var j=Math.min(i,SEL.last);j<=Math.max(i,SEL.last);j++) selSet(j, true); }
+  else selSet(i, !SEL.set.has(selList()[i]));
+  SEL.last=i; selBar(); return true;
+}
+function tileNo(t){ return +(t.dataset.b!==undefined ? t.dataset.b : t.dataset.i); }
+// --- dragging
+function selDragStart(i){ SEL.drag={from:i, to:i, on:!SEL.set.has(selList()[i]), base:new Set(SEL.set), x:0, y:0, raf:0}; SEL.last=i; selSet(i, SEL.drag.on); selBar(); }
+function selDragTo(i){
+  var d=SEL.drag; if(!d || i===d.to) return;
+  var lo=Math.min(d.from,d.to,i), hi=Math.max(d.from,d.to,i), a=Math.min(d.from,i), b=Math.max(d.from,i), l=selList();
+  for(var j=lo;j<=hi;j++) selSet(j, j>=a&&j<=b ? d.on : d.base.has(l[j]));      // tiles left behind go back to what they were
+  d.to=i; SEL.last=i; selBar();
+}
+function selEdges(){ return {top:Math.max(0, $(SEL.view).querySelector('#top').getBoundingClientRect().bottom), bottom:$('selbar').getBoundingClientRect().top}; }
+function selHit(){
+  var d=SEL.drag, z=selEdges(), y=Math.max(z.top+4, Math.min(z.bottom-4, d.y)), el=document.elementFromPoint(Math.max(1, Math.min(window.innerWidth-2, d.x)), y), t=el&&el.closest('.tile');
+  if(t && selRoot(SEL.view).contains(t)) selDragTo(tileNo(t));
+}
+function selDragMove(x, y){ var d=SEL.drag; d.x=x; d.y=y; selHit(); if(!d.raf) d.raf=requestAnimationFrame(selScroll); }
+function selScroll(){
+  var d=SEL.drag; if(!d) return;
+  var z=selEdges(), zone=70, v=0; if(d.y<z.top+zone) v=(d.y-z.top-zone)/zone; else if(d.y>z.bottom-zone) v=(d.y-z.bottom+zone)/zone;
+  if(!v){ d.raf=0; return; }
+  window.scrollBy(0, Math.max(-1.5, Math.min(1.5, v))*16);
+  if(v>0 && window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-400){ var more=SEL.view==='index' ? $('media-more').querySelector('.more') : $('b-more'); if(more) more.click(); }
+  selHit(); d.raf=requestAnimationFrame(selScroll);
+}
+function selDragEnd(){ if(!SEL.drag) return; cancelAnimationFrame(SEL.drag.raf); SEL.drag=null; }
+['index','bview'].forEach(function(view){
+  var root=selRoot(view), press=null;
+  function can(){ return !SEL.job && (view==='index' || B.kind==='i' || B.kind==='v'); }
+  function drop(){ if(press) clearTimeout(press.t); press=null; }
+  function begin(p){ selStart(view); selDragStart(p.i); }
+  root.addEventListener('touchstart', function(e){
+    drop(); if(e.touches.length>1){ selDragEnd(); return; }
+    var t=e.target.closest('.tile'); if(!t || !can()) return;
+    var p=press={i:tileNo(t), x:e.touches[0].clientX, y:e.touches[0].clientY};
+    p.t=setTimeout(function(){ if(press!==p) return; begin(p); SEL.drag.x=p.x; SEL.drag.y=p.y; if(navigator.vibrate) navigator.vibrate(10); }, 420);
+  }, {passive:true});
+  root.addEventListener('touchmove', function(e){
+    var c=e.touches[0];
+    if(!SEL.drag){
+      if(!press) return;
+      var dx=Math.abs(c.clientX-press.x), dy=Math.abs(c.clientY-press.y); if(dx<7 && dy<7) return;
+      if(SEL.view===view && dx>dy && e.cancelable){ clearTimeout(press.t); begin(press); } else { drop(); return; }
+    }
+    if(e.cancelable) e.preventDefault(); selDragMove(c.clientX, c.clientY);
+  }, {passive:false});
+  function up(e){ if(SEL.drag){ if(e.cancelable) e.preventDefault(); SEL.noClick=Date.now()+350; } selDragEnd(); drop(); }
+  root.addEventListener('touchend', up); root.addEventListener('touchcancel', up);
+  root.addEventListener('contextmenu', function(e){ if(press || SEL.drag) e.preventDefault(); });
+  root.addEventListener('dragstart', function(e){ if(e.target.closest('.tile')) e.preventDefault(); });
+  // mouse: drag in any direction once Select is on
+  root.addEventListener('mousedown', function(e){
+    if(e.button || e.shiftKey || SEL.view!==view || !can()) return; var t=e.target.closest('.tile'); if(!t) return;
+    var i=tileNo(t), x=e.clientX, y=e.clientY;
+    function mv(ev){ if(!SEL.drag){ if(SEL.view!==view || Math.abs(ev.clientX-x)+Math.abs(ev.clientY-y)<6) return; selDragStart(i); } selDragMove(ev.clientX, ev.clientY); }
+    function done(){ document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', done); if(SEL.drag){ SEL.noClick=Date.now()+50; selDragEnd(); } }
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', done);
+  });
+});
+$('b-sel').addEventListener('click', function(){ if(SEL.view) selEnd(); else selStart('bview'); });
+$('m-sel').addEventListener('click', function(){ if(SEL.view) selEnd(); else selStart('index'); });
+document.addEventListener('keydown', function(e){ if(e.key==='Escape' && SEL.view && !$('pv').classList.contains('on')) selEnd(); });
+$('selbar').addEventListener('click', function(e){
+  var b=e.target.closest('[data-s]'); if(!b) return; var a=b.dataset.s;
+  if(a==='all') selMany(0, selList().length);
+  if(a==='save') selSave().catch(function(err){ SEL.job=null; selBar(friendly(err)); });
+  if(a==='priv') selPrivate().catch(function(err){ selBar(friendly(err)); });
+  if(a==='go' && SEL.job) SEL.job.go();
+  if(a==='stop' && SEL.job){ var j=SEL.job; j.stop=true; SEL.job=null; if(j.go) j.go(); selBar('Stopped. '+num(j.saved)+' saved'); }
+});
+async function selPrivate(){
+  var items=Array.from(SEL.set), off=allPrivate(), view=SEL.view;
+  if(off ? !(await unlock()) : (!PRIV.pw && !PRIV.cred && !(await privSetup()))) return;
+  items.forEach(function(it){ var k=pkey(mediaPath(it)); if(off) delete PRIV.set[k]; else PRIV.set[k]=true; });
+  applyPriv(); await privSave();
+  if(SEL.view===view) selBar(num(items.length)+(off?' removed from private':' marked private')+(PRIV.sync==='dropbox'?'':' on this device only'));
+}
+// --- saving: originals are fetched in batches so a phone doesn't run out of memory. Phones get the share sheet (it needs a fresh
+// tap for every batch); computers get a zip.
+var ZIP_CRC=null;
+function crc32(u8){ if(!ZIP_CRC){ ZIP_CRC=new Uint32Array(256); for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; ZIP_CRC[n]=c>>>0; } } var r=0xFFFFFFFF; for(var i=0;i<u8.length;i++) r=ZIP_CRC[(r^u8[i])&255]^(r>>>8); return (r^0xFFFFFFFF)>>>0; }
+function zipBlob(fs){                                        // stored, not compressed: photos and videos already are
+  var parts=[], dir=[], off=0, dirLen=0;
+  fs.forEach(function(f){
+    var nm=TE.encode(f.name), d=new Date(f.ts*1000), time=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1, date=Math.max(0,d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(), crc=crc32(f.bytes), len=f.bytes.length;
+    function rec(central){ var h=new DataView(new ArrayBuffer(central?46:30)), p=0; function w(v,n){ if(n===4) h.setUint32(p,v,true); else h.setUint16(p,v,true); p+=n; }
+      w(central?0x02014b50:0x04034b50,4); if(central) w(20,2); w(20,2); w(0x800,2); w(0,2); w(time,2); w(date,2); w(crc,4); w(len,4); w(len,4); w(nm.length,2); w(0,2); if(central){ w(0,2); w(0,2); w(0,2); w(0,4); w(off,4); } return h.buffer; }
+    parts.push(rec(false), nm, f.bytes); dir.push(rec(true), nm); dirLen+=46+nm.length; off+=30+nm.length+len;
+  });
+  var e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,fs.length,true); e.setUint16(10,fs.length,true); e.setUint32(12,dirLen,true); e.setUint32(16,off,true);
+  return new Blob(parts.concat(dir, [e.buffer]), {type:'application/zip'});
+}
+function phoneShare(){ try { return matchMedia('(pointer:coarse)').matches && !!navigator.share && !!navigator.canShare && navigator.canShare({files:[new File([new Uint8Array(1)], 'a.jpg', {type:'image/jpeg'})]}); } catch(e){ return false; } }
+async function selSave(){
+  var hidden=false; SEL.set.forEach(function(it){ if(isPriv(mediaPath(it))) hidden=true; });
+  if(hidden && !(await unlock())) return;
+  if(!SEL.view || !SEL.set.size) return;
+  var items=Array.from(SEL.set).sort(function(a,b){ return a[2]-b[2]; }), share=phoneShare(), maxN=share?25:500, maxB=(share?120:400)*1048576;
+  var job=SEL.job={stop:false, saved:0, go:null}, pos=0, failed=0, part=0;
+  function bar(text, small, btn){ if(SEL.job===job) $('selbar').innerHTML='<div class="in"><div class="r top2"><div class="n" role="status">'+esc(text)+'<small>'+esc(small)+'</small></div></div><div class="r a">'+(btn?'<button type="button" data-s="go">'+esc(btn)+'</button>':'')+'<button type="button" class="ghost" data-s="stop">Cancel</button></div></div>'; }
+  while(pos<items.length && !job.stop){
+    var fs=[], size=0, used={};
+    while(pos<items.length && fs.length<maxN && size<maxB && !job.stop){
+      bar('Preparing '+num(pos+1)+' of '+num(items.length), 'Keep the app open');
+      var step=items[pos][4]==='v' ? 1 : Math.min(4, maxN-fs.length), group=items.slice(pos, pos+step); pos+=group.length;
+      var got=await Promise.all(group.map(function(it){ return readBytes(mediaPath(it)).then(function(b){ return new Uint8Array(b); }, function(){ return null; }); }));
+      if(job.stop) return;
+      got.forEach(function(b, i){
+        if(!b){ failed++; return; }
+        var name=mediaPath(group[i]).split('/').pop().replace(/\.([A-Za-z0-9]+)$/, function(m,e){ return '.'+e.toLowerCase(); }), n=name, k=2;
+        while(used[n.toLowerCase()]) n=name.replace(/(\.[^.]*)?$/, ' ('+(k++)+')$1');      // phones reuse names like IMG_0001
+        used[n.toLowerCase()]=true; size+=b.length; fs.push({name:n, bytes:b, ts:group[i][2]});
+      });
+    }
+    if(!fs.length) continue;
+    part++;
+    if(share){
+      var files=fs.map(function(f){ return new File([f.bytes], f.name, {type:mimeOf(f.name), lastModified:f.ts*1000}); }), done=false, note=pos<items.length ? num(items.length-pos)+' more after this' : 'Choose Save Images in the next sheet';
+      fs=null;
+      while(!done && !job.stop){
+        var tap=new Promise(function(res){ job.go=res; }); bar(num(files.length)+' ready', note, 'Save '+num(files.length)); await tap; job.go=null; if(job.stop) return;
+        try { await navigator.share({files:files}); done=true; } catch(e){ if(!e || (e.name!=='AbortError' && e.name!=='NotAllowedError')) throw e; note='Not saved yet. Tap Save to try again'; }
+      }
+      if(done) job.saved+=files.length;
+    } else {
+      var u=URL.createObjectURL(zipBlob(fs)), d=document.createElement('a'); d.href=u; d.download='Messages photos '+new Date().toISOString().slice(0,10)+(part>1||pos<items.length?' part '+part:'')+'.zip'; document.body.appendChild(d); d.click(); d.remove();
+      (function(x){ setTimeout(function(){ URL.revokeObjectURL(x); }, 60000); })(u); job.saved+=fs.length;
+    }
+  }
+  if(SEL.job!==job) return;
+  SEL.job=null; selBar(num(job.saved)+' saved'+(failed?'. '+num(failed)+' could not be read':''));
+}
 
 // ------------------------------------------------------------------ account panel: profile, security, options
 var AC = {me:null, space:null, bio:false};
@@ -1157,7 +1360,7 @@ document.addEventListener('keydown', function(e){
 });
 
 // ------------------------------------------------------------------ routing
-function show(id){ ['connect','index','conv','bview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
+function show(id){ if(SEL.view && SEL.view!==id) selEnd(); ['connect','index','conv','bview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
 var IDX_Y = 0;
 function route(){
   var h = location.hash;

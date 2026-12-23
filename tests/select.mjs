@@ -1,0 +1,137 @@
+// node tests/select.mjs — selecting many photos on a synthetic vault: tap, sideways drag, vertical swipe still scrolls, long press,
+// edge scroll, month, select all, across years, bulk private, saving as share batches (phone) and as a zip (computer).
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const port = 8765 + Math.floor(Math.random() * 1000);
+const PASS = 'test passphrase', mk = crypto.randomBytes(32), ARCHIVE = '/iMessage Archive Encrypted';
+const hkdf = (salt, info) => Buffer.from(crypto.hkdfSync('sha256', mk, salt, info, 32));
+const nameKey = hkdf(Buffer.alloc(0), 'imessage-archive/name');
+const opq = l => { const n = crypto.createHmac('sha256', nameKey).update(l).digest('hex').slice(0, 32); return `${ARCHIVE}/o/${n.slice(0, 2)}/${n}`; };
+function gcm(key, iv, aad, data) { const c = crypto.createCipheriv('aes-256-gcm', key, iv); c.setAAD(aad); return Buffer.concat([c.update(data), c.final(), c.getAuthTag()]); }
+function enc(text) {   // IMA1, single chunk
+  const d = Buffer.from(text), id = crypto.randomBytes(16), h = Buffer.alloc(33);
+  h.write('IMA1', 0); h[4] = 1; h.writeUInt32BE(1048576, 5); h.writeBigUInt64BE(BigInt(d.length), 9); id.copy(h, 17);
+  return Buffer.concat([h, gcm(hkdf(id, 'imessage-archive/file'), Buffer.alloc(12), h, d)]);
+}
+const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), iter = 1000;
+const wrapped = { iv: iv.toString('base64'), ct: gcm(crypto.pbkdf2Sync(PASS, salt, iter, 32, 'sha256'), iv, Buffer.from('imessage-archive/mk'), mk).toString('base64') };
+const keys = JSON.stringify({ salt: salt.toString('base64'), iter, mk_pw: wrapped, rec_salt: salt.toString('base64'), rec_iter: iter, mk_rec: wrapped });
+
+import fs from 'node:fs'; import os from 'node:os'; import zlib from 'node:zlib'; import { execFileSync } from 'node:child_process';
+const files = {}; let rev = 0, downloads = [], uploads = 0;
+const put = (l, text) => { files[opq(l)] = { rev: 'r' + (++rev), buf: enc(text), logical: l }; };
+const T = 1797000000;
+const meta = convs => `ARCHIVE_META(${JSON.stringify({ conversations: convs, messages: convs.length, media: 0, shards: 1, media_shards: 0, first: T, last: T, generated: 'test' })});`;
+const conv = n => [n.toLowerCase() + '.html', n, '+1555', 1, T, T, 0];
+const shard = rows => `ARCHIVE_SHARD(1,${JSON.stringify(rows)});`;
+
+let fails = 0;
+const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) fails++; };
+const srv = spawn('python3', ['serve.py', String(port)], { cwd: root, stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 800));
+try {
+  const browser = await chromium.launch(), mk_ = o => browser.newContext({ serviceWorkers: 'block', ...o });
+  const N = 700, OLD = 5, rows = [], T0 = Date.UTC(2026, 11, 20, 12) / 1000;
+  const pic = i => {   // small PNG gradient, a different colour for each photo
+    const w = 48, raw = Buffer.alloc((w * 3 + 1) * w), f = k => 128 + 100 * Math.sin(i * k); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) [f(1.3), f(2.1), f(3.7)].forEach((c, k) => { raw[y * (w * 3 + 1) + 1 + x * 3 + k] = Math.min(255, Math.max(0, c + (y - 24) * 1.6 + ((x - 24) ** 2 + (y - 30) ** 2 < 150 ? 50 : 0))); });
+    const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(d.length, 0); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), 4 + b.length); return o; }, h = Buffer.alloc(13); h.writeUInt32BE(w, 0); h.writeUInt32BE(w, 4); h[8] = 8; h[9] = 2;
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', h), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  };
+  for (let i = 0; i < N + OLD; i++) {
+    const ts = i < N ? T0 - i * 3600 * 6 : T0 - 86400 * 400 - i, p = `raw/Attachments/${String(i).padStart(4, '0')}/IMG_${String(i % 50).padStart(4, '0')}.JPG`;
+    rows.push([0, i + 1, ts, encodeURIComponent(p), 'i', 'IMG.JPG']); if (i !== 3) put(p, 'photo ' + i);
+    put('thumbs/' + p + '.jpg', pic(i));
+  }
+  put('search/meta.js', `ARCHIVE_META(${JSON.stringify({ conversations: [conv('Bob')], messages: 1, media: rows.length, shards: 1, media_shards: 1, first: T0 - 86400 * 500, last: T0, generated: 'test' })});`);
+  put('search/shard-0001.js', shard([[0, 1, T, 'Bob', 'hi']]));
+  put('search/media-0001.js', `ARCHIVE_MEDIA(1,${JSON.stringify(rows)});`);
+  async function session(o) {
+  const ctx = await mk_(o);
+  await ctx.addInitScript(() => {
+    localStorage.setItem('dbx_tok', JSON.stringify({ access: 'x', exp: Date.now() + 1e9, refresh: 'x' }));
+    localStorage.setItem('enc_bio_no', String(Date.now()));
+  });
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  await ctx.route(/dropboxapi\.com/, async route => {
+    const q = route.request(), u = q.url();
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
+    if (u.includes('/files/upload')) { uploads++; return route.fulfill({ status: 200, headers: cors, json: {} }); }
+    const p = u.includes('/files/download') ? JSON.parse(q.headers()['dropbox-api-arg']).path : (JSON.parse(q.postData() || '{}') || {}).path;
+    if (u.includes('/files/download')) {
+      if (p === ARCHIVE + '/keys.json') return route.fulfill({ status: 200, headers: cors, body: keys });
+      if (files[p]) { downloads.push(files[p].logical); return route.fulfill({ status: 200, headers: cors, body: files[p].buf }); }
+    }
+    if (u.includes('/files/get_metadata') && files[p]) return route.fulfill({ status: 200, headers: cors, json: { rev: files[p].rev } });
+    return route.fulfill({ status: 409, headers: cors, body: 'path/not_found/' });
+  });
+  const page = await ctx.newPage(), errs = [];
+  page.on('pageerror', e => check(false, 'page error: ' + e.message));
+  await page.addInitScript(() => { window.__sh = []; window.__mode = 'ok'; navigator.canShare = () => true; navigator.share = async d => { if (window.__mode !== 'ok') { const e = new Error('x'); e.name = window.__mode; window.__mode = 'ok'; throw e; } window.__sh.push(d.files.map(f => f.name)); }; });
+  await page.goto(`http://localhost:${port}/`); await page.fill('#pv-a', PASS); await page.click('#pv button:has-text("Unlock")');
+  await page.waitForFunction(() => /conversations/.test(document.getElementById('stats').textContent)); await page.evaluate(() => { location.hash = '#b/photos'; });
+  await page.waitForSelector('#b-body .tile img'); await page.waitForTimeout(300);
+  const x = { ctx, page,
+    n: () => page.evaluate(() => { const m = document.querySelector('#selbar .n'); return m ? +(m.textContent.match(/^[\d,]+/) || ['0'])[0].replace(/,/g, '') : -1; }),
+    sel: () => page.evaluate(() => [...document.querySelectorAll('#b-body .tile')].flatMap((t, i) => t.classList.contains('sel') ? [i] : [])),
+    note: () => page.textContent('#selbar'), at: i => page.locator('#b-body .tile').nth(i).boundingBox().then(b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })), act: a => page.click(`#selbar [data-s="${a}"]`) };
+  return x; }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+  async function phone() {
+    const { ctx, page, n, sel, note, at, act } = await session({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const cdp = await ctx.newCDPSession(page), touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+    const swipe = async (a, b, { hold = 0, end = true, steps = 12 } = {}) => { await touch('touchStart', a); if (hold) await page.waitForTimeout(hold); for (let i = 1; i <= steps; i++) { await touch('touchMove', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }); await page.waitForTimeout(12); } if (end) { await touch('touchEnd'); await page.waitForTimeout(150); } };
+    await page.tap('#b-body .tile >> nth=0'); await page.waitForTimeout(200); check(await page.isVisible('#lb'), 'without Select a tap still opens the photo'); await page.tap('#lbx');
+    await page.tap('#b-sel'); check(await n() === 0, 'Select turns on the toolbar');
+    await page.tap('#b-body .tile >> nth=1'); check(same(await sel(), [1]) && !(await page.isVisible('#lb')), 'a tap selects'); await page.waitForTimeout(400); await page.tap('#b-body .tile >> nth=1'); check(same(await sel(), []), 'a second tap deselects');
+    await swipe(await at(0), await at(2)); check(same(await sel(), [0, 1, 2]), 'sideways drag selects a row: ' + await sel());
+    await swipe(await at(3), { x: (await at(4)).x, y: (await at(4)).y }, { end: false }); const p7 = await at(10); await touch('touchMove', p7); await page.waitForTimeout(60); const wide = await sel(); await touch('touchMove', await at(4)); await page.waitForTimeout(60); const back = await sel(); await touch('touchEnd');
+    check(same(wide, range(0, 10)) && same(back, range(0, 4)), 'dragging down adds rows, dragging back gives them up: ' + wide.length + ' -> ' + back.length);
+    if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOTS + '/select-phone.png' }); }
+    await swipe(await at(0), await at(2)); check(same(await sel(), [3, 4]), 'a drag that starts on a selected photo deselects');
+    const y0 = await page.evaluate(() => scrollY), c = await at(7); await swipe(c, { x: c.x, y: c.y - 200 }); check(await page.evaluate(() => scrollY) > y0 + 50 && same(await sel(), [3, 4]), 'an up/down swipe still scrolls');
+    await page.waitForTimeout(500); await page.tap('#b-sel'); check(!(await page.isVisible('#selbar')) && (await sel()).length === 0, 'Done clears the selection');
+    await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200);
+    await swipe(await at(1), await at(7), { hold: 550 }); check(same(await sel(), range(1, 7)) && !(await page.isVisible('#lb')), 'long press then drag selects without the button: ' + await sel());
+    const s = await at(8); await swipe(s, { x: s.x + 40, y: s.y }, { end: false }); await touch('touchMove', { x: s.x, y: 740 }); await page.waitForTimeout(3500); await touch('touchEnd'); const far = await n();
+    check(far > 40 && await page.evaluate(() => scrollY) > 500, 'holding near the bottom keeps scrolling and selecting: ' + far);
+    await page.waitForTimeout(400); await act('all'); check(await n() === N, 'Select all takes the whole year, also what is not loaded yet: ' + await n());
+    await page.tap('#b-years a >> nth=1'); await page.waitForTimeout(400); check(await n() === N, 'changing the year keeps the selection'); await act('all'); check(await n() === N + OLD, 'and adds to it'); await act('all'); check(await n() === N, 'Deselect all only drops the year shown');
+    await page.tap('#b-sel'); await page.tap('#b-years a >> nth=0'); await page.waitForTimeout(300); await page.tap('#b-sel'); await page.tap('.month button >> nth=0'); const dec = rows.filter(r => new Date(r[2] * 1000).getUTCMonth() === 11 && r[2] > T0 - 40 * 86400).length; check(Math.abs(await n() - dec) <= 1, 'Select month: ' + await n());
+    // save: photo 3 is missing from the vault; 25 per share, one tap each; a cancelled sheet can be repeated
+    await page.tap('.month button >> nth=0'); check(await n() === 0, 'month toggles off'); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(400);
+    const p29 = await at(29); await swipe(await at(0), await at(1), { end: false }); await touch('touchMove', { x: p29.x, y: 700 }); for (let k = 0; k < 40 && await n() < 30; k++) await page.waitForTimeout(50); await touch('touchEnd'); await page.waitForTimeout(400);
+    check(await n() >= 30, 'one drag takes 30 photos: ' + await n());
+    const cnt = await n(); await act('save'); await page.waitForSelector('[data-s="go"]'); await page.evaluate(() => { window.__mode = 'AbortError'; }); await act('go'); await page.waitForTimeout(150); check(/Not saved yet/.test(await note()), 'a cancelled share sheet can be tried again');
+    while (await page.isVisible('[data-s="go"]')) { await act('go'); await page.waitForTimeout(500); }
+    const sh = await page.evaluate(() => window.__sh); check(sh.flat().length === cnt - 1 && sh.every(b => b.length <= 25 && new Set(b).size === b.length), `share sheet got ${sh.map(b => b.length)} of ${cnt}, no repeated names`); check(/1 could not be read/.test(await note()), 'a missing original is reported, not hidden: ' + await note());
+    // private
+    uploads = 0; await act('priv'); await page.fill('#pv-a', 'abcd'); await page.fill('#pv-b', 'abcd'); await page.click('#pv button:has-text("Save")'); await page.waitForTimeout(700); if (await page.isVisible('#pv')) await page.click('#pv button:has-text("Not now")'); await page.waitForTimeout(400);
+    check(new RegExp(cnt + ' marked private').test(await note()) && uploads === 1, 'marks them all private with one upload: ' + await note());
+    await page.click('.lockb:visible'); await page.waitForTimeout(100); check(await page.locator('#b-body .tile.priv').count() === cnt, 'they are blurred when locked');
+    await act('save'); await page.waitForTimeout(200); check(await page.isVisible('#pv'), 'saving hidden photos asks for the password'); await page.click('#pv button:has-text("Cancel")');
+    await act('priv'); await page.fill('#pv-a', 'abcd'); await page.click('#pv button:has-text("Unlock")'); await page.waitForTimeout(600); if (await page.isVisible('#pv')) await page.click('#pv button:has-text("Not now")'); await page.waitForTimeout(300); check(await page.locator('#b-body .tile.priv').count() === 0 && /removed from private/.test(await note()), 'and removes them again after unlocking');
+    await page.evaluate(() => { location.hash = '#b/links'; }); await page.waitForTimeout(200); check(!(await page.isVisible('#selbar')) && !(await page.isVisible('#b-sel')), 'leaving the photos ends selecting');
+  }
+  async function computer() {
+    const { page, n, sel, at, act } = await session({ viewport: { width: 1100, height: 800 }, acceptDownloads: true, colorScheme: 'dark' });
+    await page.click('#b-sel'); const a = await at(1), b = await at(12); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); check(same(await sel(), range(1, 12)), 'mouse drag selects'); await page.waitForTimeout(100);
+    await page.click('#b-body .tile >> nth=20', { modifiers: ['Shift'] }); check(same(await sel(), range(1, 20)), 'shift-click extends');
+    if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOTS + '/select-desktop.png' }); }
+    await act('all'); const [d] = await Promise.all([page.waitForEvent('download'), (async () => { await act('all'); await page.waitForTimeout(100); for (const i of [0, 1, 50, 51]) await page.click(`#b-body .tile >> nth=${i}`); await act('save'); })()]);
+    const f = path.join(os.tmpdir(), 'sel' + port + '.zip'); await d.saveAs(f); const z = JSON.parse(execFileSync('python3', ['-I', '-c', 'import zipfile,json,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({n:z.read(n).decode() for n in z.namelist()}))', f])); fs.unlinkSync(f);
+    check(Object.keys(z).length === 4 && z['IMG_0000 (2).jpg'] === 'photo 0' && z['IMG_0000.jpg'] === 'photo 50', 'zip holds the originals: ' + JSON.stringify(z));
+    await page.keyboard.press('Escape'); check(!(await page.isVisible('#selbar')), 'Esc ends selecting');
+    await page.evaluate(() => { location.hash = ''; }); await page.fill('#q', 'bob'); await page.waitForTimeout(600); await page.click('#m-sel'); await page.click('#media .tile >> nth=2'); check(await n() === 1, 'search results can be selected too'); await act('all'); check(await n() === N + OLD, 'and Select all there'); await page.click('#vlock'); check(!(await page.isVisible('#selbar')), 'locking the archive ends selecting');
+  }
+  await Promise.all([phone(), computer()]);
+  await browser.close();
+} finally { srv.kill(); }
+console.log(fails ? `\n${fails} failing` : '\nall passing');
+process.exit(fails ? 1 : 0);
