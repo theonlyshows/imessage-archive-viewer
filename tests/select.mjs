@@ -130,7 +130,24 @@ try {
     await page.keyboard.press('Escape'); check(!(await page.isVisible('#selbar')), 'Esc ends selecting');
     await page.evaluate(() => { location.hash = ''; }); await page.fill('#q', 'bob'); await page.waitForTimeout(600); await page.click('#m-sel'); await page.click('#media .tile >> nth=2'); check(await n() === 1, 'search results can be selected too'); await act('all'); check(await n() === N + OLD, 'and Select all there'); await page.click('#vlock'); check(!(await page.isVisible('#selbar')), 'locking the archive ends selecting');
   }
-  await Promise.all([phone(), computer()]);
+  // iPhone Duo opened, landscape (951x585 in Safari): the camera and status area take a strip at one side, not at the top
+  async function duo() {
+    const { ctx, page } = await session({ viewport: { width: 951, height: 585 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const cdp = await ctx.newCDPSession(page), W = 951, H = 585;
+    for (const [side, l, r] of [['right', 0, 84], ['left', 84, 0]]) {
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: l, right: r, bottom: 21, topMax: 0, leftMax: l, rightMax: r, bottomMax: 21 } });
+      const inside = async (what, q) => { await page.waitForTimeout(150); const bad = await page.evaluate(([q, l, x, y]) => [...document.querySelectorAll(q)].map(e => [e, e.getBoundingClientRect()]).filter(([e, b]) => b.width && b.top < innerHeight && (b.left < l || b.right > x || (getComputedStyle(e.closest('#selbar') || e).position === 'fixed' && b.bottom > y))).map(([e, b]) => `${e.id || e.className || e.tagName} ${Math.round(b.left)}-${Math.round(b.right)}`), [q, l, W - r, H - 21]); check(!bad.length, `${what} clear of a ${side} cutout` + (bad.length ? ': ' + bad.slice(0, 4) : '')); };
+      await page.evaluate(() => { location.hash = '#b/photos'; }); await page.waitForSelector('#b-body .tile img');
+      await inside('Select and the photo grid are', '#b-sel, #b-back, #b-years a, #b-body .tile');
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/duo-${side}.png` });
+      await page.tap('#b-sel'); await inside('the selection toolbar is', '#selbar button, #selbar .n'); await page.tap('#b-sel');
+      await page.tap('#b-body .tile >> nth=0'); await inside('the photo view close button is', '#lbx'); await page.tap('#lbx');
+      await page.evaluate(() => { location.hash = '#c/bob.html'; }); await inside('a conversation is', '#conv .back, #conv .m, #conv .cvs button, #conv .cvs input');
+      await page.evaluate(() => { location.hash = ''; }); await inside('the main page is', '#index button, #index input, #index a, #stats');
+      await page.click('#acb'); await inside('the account panel is', '#ac .sheet'); await page.keyboard.press('Escape');
+    }
+  }
+  await Promise.all([phone(), computer(), duo()]);
   await browser.close();
 } finally { srv.kill(); }
 console.log(fails ? `\n${fails} failing` : '\nall passing');
