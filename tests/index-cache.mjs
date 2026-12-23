@@ -45,7 +45,7 @@ try {
   await ctx.route(/dropboxapi\.com/, async route => {
     const q = route.request(), u = q.url();
     if (q.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
-    const p = u.includes('/files/download') ? JSON.parse(q.headers()['dropbox-api-arg']).path : JSON.parse(q.postData() || '{}').path;
+    const p = u.includes('/files/download') ? JSON.parse(q.headers()['dropbox-api-arg']).path : (JSON.parse(q.postData() || '{}') || {}).path;
     if (u.includes('/files/download')) {
       if (p === ARCHIVE + '/keys.json') return route.fulfill({ status: 200, headers: cors, body: keys });
       if (files[p]) { downloads.push(files[p].logical); return route.fulfill({ status: 200, headers: cors, body: files[p].buf }); }
