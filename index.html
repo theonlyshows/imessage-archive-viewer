@@ -169,6 +169,43 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 #connect p{color:var(--muted);font-size:14px}
 .prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0}
 .prog div{height:100%;background:var(--me);width:0;transition:width .3s}
+/* account panel */
+.av{--p:0;position:relative;flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:conic-gradient(#34c759 calc(var(--p)*1%),var(--line) 0);display:inline-flex;align-items:center;justify-content:center}
+.av span{position:absolute;inset:3px;border-radius:50%;background:var(--me);color:#fff;font-weight:600;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--panel)}
+.av.big{width:64px;height:64px}
+.av.big span{inset:4px;font-size:24px;border-width:3px;border-color:var(--bg)}
+#ac{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.45);display:none}
+#ac.on{display:block}
+#ac .sheet{position:absolute;top:calc(56px + var(--sat));right:12px;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 72px - var(--sat));overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:20px;box-shadow:0 16px 50px rgba(0,0,0,.4);padding:16px;outline:0}
+#ac .hd{display:flex;align-items:center;gap:14px;padding-right:40px}
+#ac .hd b{display:block;font-size:17px}
+#ac .hd div{min-width:0}
+#ac .hd small,#ac .it small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#ac .hd small.good{color:#1f8f43}
+@media (prefers-color-scheme:dark){#ac .hd small.good{color:#4cd671}}
+#ac .close{position:absolute;top:10px;right:10px;width:40px;height:40px;padding:0;border:0;background:none;color:var(--muted);font-size:26px;line-height:1}
+#ac .card{border:1px solid var(--line);border-radius:14px;margin-top:14px;overflow:hidden}
+#ac h3{margin:18px 4px -6px;font-size:13px;font-weight:600;color:var(--muted)}
+#ac .nums{display:flex;text-align:center;padding:12px 4px}
+#ac .nums div{flex:1;font-size:12px;color:var(--muted)}
+#ac .nums b{display:block;font-size:17px;color:var(--fg)}
+#ac .sto{padding:0 14px 12px;font-size:13px;color:var(--muted)}
+#ac .sto .prog{margin:0 0 6px}
+#ac .it{display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:56px}
+#ac .it+.it{border-top:1px solid var(--line)}
+#ac .it>div{flex:1;min-width:0;font-size:15px}
+#ac .it button{flex:0 0 auto;min-height:36px;padding:0 12px;font-size:14px;color:var(--link)}
+#ac .it button.red{color:#e5484d}
+#ac .it select{font:inherit;font-size:16px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);padding:0 8px}
+#ac .ft{display:flex;gap:8px;margin-top:14px}
+#ac .ft button{flex:1;min-height:42px}
+#ac-msg{font-size:14px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--panel)}
+#ac-msg:empty{display:none}
+#ac-msg.err{color:#e5484d}
+@media (max-width:640px){
+  #ac .sheet{top:auto;bottom:0;left:0;right:0;width:auto;max-height:calc(100dvh - 40px - var(--sat));border-radius:20px 20px 0 0;padding-bottom:calc(16px + var(--sab))}
+}
+@media (prefers-reduced-motion:no-preference){#ac.on .sheet{animation:acin .18s ease-out}@keyframes acin{from{transform:translateY(12px);opacity:0}}}
 body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .stats { display:none; }
 </style>
 </head><body>
@@ -182,7 +219,7 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
 
 <div id="index" class="hidden">
   <div id="top">
-    <div class="titlebar"><h1>iMessage Archive</h1><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button><button class="ghost small" id="vlock" title="Lock the archive">Lock</button><button class="ghost small" id="refresh" title="Re-check Dropbox for a newer index">Refresh</button><button class="ghost small" id="signout">Sign out</button></div>
+    <div class="titlebar"><h1>iMessage Archive</h1><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button><button class="ghost small" id="vlock" title="Lock the archive">Lock</button><button type="button" class="av" id="acb" aria-label="Account and security" title="Account and security" aria-haspopup="dialog"><span class="avi">&#8226;</span></button></div>
     <div class="search">
       <input id="q" type="search" placeholder="Search — a name, a number, or words from a message" autocomplete="off" enterkeyhint="search">
       <div class="dates"><label>From<span class="ph">Any date</span><input id="from" type="date"></label><label>To<span class="ph">Any date</span><input id="to" type="date"></label><button id="clear" type="button" class="ghost">Clear</button></div>
@@ -220,6 +257,14 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
   <div class="foot" id="cv-foot"></div>
 </div>
 
+<div id="ac"><div class="sheet" role="dialog" aria-modal="true" aria-label="Account and security" tabindex="-1">
+  <button type="button" class="close" id="ac-x" aria-label="Close">&times;</button>
+  <div class="hd"><div class="av big"><span class="avi">&#8226;</span></div><div><b id="ac-name">Your archive</b><small id="ac-mail"></small><small id="ac-prot"></small></div></div>
+  <div id="ac-msg" role="status"></div>
+  <div class="card"><div class="nums" id="ac-nums"></div><div class="sto hidden" id="ac-sto"><div class="prog"><div></div></div><span></span></div></div>
+  <div id="ac-body"></div>
+  <div class="ft"><button type="button" class="ghost" id="ac-lock">Lock now</button><button type="button" class="ghost" id="signout">Sign out</button></div>
+</div></div>
 <div id="pv"><div class="box"><h2 id="pv-h"></h2><p id="pv-p"></p><input id="pv-a" type="password" autocomplete="off" placeholder="Password"><input id="pv-b" type="password" autocomplete="off" placeholder="Confirm password"><div class="err" id="pv-e"></div><div class="btns" id="pv-btns"></div></div></div>
 <div id="lb"><button class="x" id="lbx" aria-label="Close">&times;</button><div id="lbm"></div><div class="cap" id="lbc"></div></div>
 
@@ -296,6 +341,7 @@ async function download(path, as){
 }
 // ------------------------------------------------------------------ vault: keys, opaque names, decryption (format IMA1)
 var VAULT = { keys:null, hkdf:null, nameKey:null, mk:null, hiddenAt:0 }, LOCK_AFTER = 15*60*1000;
+try { LOCK_AFTER = (+localStorage.getItem('lock_min') || 15)*60*1000; } catch(e){}
 var TE = new TextEncoder(), TD = new TextDecoder(), MK_AAD = TE.encode('imessage-archive/mk');
 function hex(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=(a[i]<16?'0':'')+a[i].toString(16); return s; }
 function b64(buf){ var a=new Uint8Array(buf), s=''; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
@@ -389,8 +435,8 @@ async function prfSecret(cred, salt){
 }
 async function prfKek(secret){ var k=await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']); return aesKey(await hkdfBits(k, new Uint8Array(0), 'imessage-archive/bio', 32)); }
 async function bioEnrollVault(){
-  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'archive-owner', displayName:'Archive owner'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'}, timeout:60000, attestation:'none', extensions:{prf:{}}}});
-  var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer)}, kek;
+  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'Unlock archive', displayName:'Unlock archive'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'}, timeout:60000, attestation:'none', extensions:{prf:{}}}});
+  var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer), added:Date.now()}, kek;
   if(ext.prf && ext.prf.enabled){ kek=await prfKek(await prfSecret(cred, salt)); rec.prf=true; }
   else { var db=await idb(), dk=await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); await cachePut(db, {path:'__devicekey', key:dk}); kek=dk; rec.prf=false; }
   rec.w=await wrapMk(kek, VAULT.mk); localStorage.setItem('enc_bio', JSON.stringify(rec)); localStorage.removeItem('enc_bio_no');
@@ -409,6 +455,8 @@ async function offerBioVault(again){
     {label:'Not now', fn:function(){ try{ localStorage.setItem('enc_bio_no', String(Date.now())); }catch(e){} return false; }},
     {label:'Set up', primary:true, fn:async function(){ await bioEnrollVault(); return true; }}]});
 }
+async function mkFromPass(keys, a){ return unwrapMk(await pbkdf2Key(a, unb64(keys.salt), keys.iter), keys.mk_pw); }
+async function mkFromRecovery(keys, a){ return unwrapMk(await pbkdf2Key(a.replace(/[-\s]/g,'').toUpperCase(), unb64(keys.rec_salt), keys.rec_iter), keys.mk_rec); }
 async function unlockVault(){
   if(!vaultLocked()) return true;
   var keys=await loadKeys(), rec=bioStored(), bio=await bioAvailable(), useRec=false, bioErr=null, typed=false;
@@ -420,8 +468,7 @@ async function unlockVault(){
     {label:'Unlock', primary:true, fn:async function(a){
       if(!a){ $('pv-e').textContent='Type the '+(useRec?'recovery key':'passphrase'); return; }
       $('pv-e').textContent='Checking…'; var mk;
-      try { mk = useRec ? await unwrapMk(await pbkdf2Key(a.replace(/[-\s]/g,'').toUpperCase(), unb64(keys.rec_salt), keys.rec_iter), keys.mk_rec)
-                        : await unwrapMk(await pbkdf2Key(a, unb64(keys.salt), keys.iter), keys.mk_pw); }
+      try { mk = useRec ? await mkFromRecovery(keys, a) : await mkFromPass(keys, a); }
       catch(e){ $('pv-e').textContent='Wrong '+(useRec?'recovery key':'passphrase'); return; }
       await vaultOpen(mk); typed=true; return true; }}].filter(Boolean)});
   if(bioErr) $('pv-e').textContent='Face ID / Touch ID did not work ('+bioWhy(bioErr)+'). Try it again, or enter the passphrase to set it up again.';
@@ -437,11 +484,11 @@ function lockVault(){
   $('thread').innerHTML=''; $('b-body').innerHTML=''; $('convs').innerHTML=''; $('media').innerHTML=''; $('msgs').innerHTML=''; $('stats').textContent='';
   if(location.hash) location.hash=''; applyVaultUi(); setStatus('Archive locked.');
 }
-function applyVaultUi(){ var L=vaultLocked(); var b=$('vlock'); b.textContent = L ? 'Unlock' : 'Lock'; b.title = L ? 'Unlock the archive' : 'Lock the archive'; document.body.classList.toggle('locked', L); }
+function applyVaultUi(){ var L=vaultLocked(); var b=$('vlock'); b.textContent = L ? 'Unlock' : 'Lock'; b.title = L ? 'Unlock the archive' : 'Lock the archive'; document.body.classList.toggle('locked', L); acRender(); }
 async function unlockAndLoad(){
   if(!(await unlockVault())) { setStatus('Archive locked. Tap Unlock to open it.'); return false; }
   try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) show('connect'); return false; }
-  privLoad(); return true;
+  privLoad().then(acLoad).catch(function(){}); return true;
 }
 $('vlock').addEventListener('click', function(){ if(vaultLocked()) unlockAndLoad().then(function(ok){ if(ok) route(); }); else lockVault(); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden) VAULT.hiddenAt=Date.now(); else if(VAULT.hiddenAt && !vaultLocked() && Date.now()-VAULT.hiddenAt>LOCK_AFTER) lockVault(); });
@@ -635,8 +682,6 @@ function datePh(){ ['from','to'].forEach(function(id){ var el=$(id); el.parentNo
 ['from','to'].forEach(function(id){ $(id).addEventListener('input', datePh); $(id).addEventListener('change', function(){ datePh(); update(); }); });
 datePh();
 $('clear').addEventListener('click', function(){ $('q').value=''; $('from').value=''; $('to').value=''; datePh(); update(); $('q').focus(); });
-$('signout').addEventListener('click', signOut);
-$('refresh').addEventListener('click', function(){ loadIndex(true).then(update).catch(function(e){ setStatus(e.message, true); }); });
 
 // ------------------------------------------------------------------ conversation view
 var CV = { fname:null, years:[], current:null, doc:null };
@@ -900,7 +945,7 @@ async function pwSet(pw){ var salt=crypto.getRandomValues(new Uint8Array(16)); P
 async function pwCheck(pw){ return !!PRIV.pw && (await pwHash(pw, unb64(PRIV.pw.salt)))===PRIV.pw.hash; }
 function bioAvailable(){ try { return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function(){ return false; }) : Promise.resolve(false); } catch(e){ return Promise.resolve(false); } }
 async function bioEnroll(){
-  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'archive-owner', displayName:'Archive owner'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required'}, timeout:60000, attestation:'none'}});
+  var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'Private photos', displayName:'Private photos'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required'}, timeout:60000, attestation:'none'}});
   PRIV.cred=b64(c.rawId); try{ localStorage.setItem('priv_cred', PRIV.cred); }catch(e){}
 }
 async function bioVerify(){
@@ -910,7 +955,7 @@ var PV_GO=null;
 function pvShow(o){
   return new Promise(function(res){
     $('pv-h').textContent=o.title; $('pv-p').textContent=o.text||''; $('pv-e').textContent='';
-    var a=$('pv-a'), b=$('pv-b'); a.value=''; b.value=''; a.placeholder=o.ph||'Password'; a.classList.toggle('hidden', !o.input); b.classList.toggle('hidden', !o.confirm);
+    var a=$('pv-a'), b=$('pv-b'); a.value=''; b.value=''; a.placeholder=o.ph||'Password'; b.placeholder=o.ph2||'Confirm password'; a.classList.toggle('hidden', !o.input); b.classList.toggle('hidden', !o.confirm);
     var box=$('pv-btns'); box.innerHTML='';
     o.buttons.forEach(function(bt){ var el=document.createElement('button'); el.type='button'; el.textContent=bt.label; if(!bt.primary) el.className='ghost';
       el.addEventListener('click', function(){ Promise.resolve().then(function(){ return bt.fn(a.value, b.value); }).then(function(r){ if(r===undefined) return; pvHide(); res(r); }, function(err){ $('pv-e').textContent = err && err.name==='NotAllowedError' ? 'Not confirmed' : friendly(err); }); });
@@ -971,6 +1016,146 @@ document.addEventListener('click', function(e){ var a=e.target.closest && e.targ
 document.querySelectorAll('.lockb').forEach(function(b){ b.addEventListener('click', function(){ if(privLocked()) unlock(); else lockNow(); }); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden && !privLocked()) lockNow(); });
 
+// ------------------------------------------------------------------ account panel: profile, security, options
+var AC = {me:null, space:null, bio:false};
+function acSay(msg, err){ var m=$('ac-msg'); m.textContent=msg||''; m.className=err?'err':''; if(msg) m.scrollIntoView({block:'nearest'}); }
+function acErr(e){ return e && e.name==='NotAllowedError' ? 'Not confirmed. Nothing was changed.' : friendlyWrite(e); }
+function friendlyWrite(e){
+  var m=String(e && e.message || e);
+  if(/missing_scope/.test(m)) return 'Dropbox did not allow the change: this app has no write permission.';
+  if(/conflict/.test(m)) return 'The key file was changed somewhere else at the same time. Nothing was changed; try again.';
+  return m.slice(0, 140);
+}
+function acRow(title, sub, btns){ return '<div class="it"><div>'+title+'<small>'+esc(sub)+'</small></div>'+btns.map(function(b){ return '<button type="button" class="ghost'+(b[2]?' red':'')+'" data-a="'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div>'; }
+function acRender(){
+  var L=vaultLocked(), rec=bioStored(), n=privCount(), mins=LOCK_AFTER/60000, me=AC.me;
+  var have=1+(rec?1:0)+(PRIV.pw?1:0);                  // the ring round the avatar fills up as protections are switched on
+  document.querySelectorAll('.av').forEach(function(a){ a.style.setProperty('--p', Math.round(have*100/3)); });
+  document.querySelectorAll('.avi').forEach(function(a){ a.textContent = me && me.name ? me.name.charAt(0).toUpperCase() : '\u2022'; });
+  if(!$('ac').classList.contains('on')) return;
+  $('ac-name').textContent = me && me.name || 'Your archive'; $('ac-mail').textContent = me && me.email || 'Connected to Dropbox';
+  var p=$('ac-prot'); p.textContent = have+' of 3 protections on'; p.className = have===3 ? 'good' : '';
+  $('ac-nums').innerHTML = META ? [[META.conversations.length,'conversations'],[META.messages,'messages'],[META.media||0,'photos & videos']].map(function(x){ return '<div><b>'+num(x[0])+'</b>'+esc(x[1])+'</div>'; }).join('') : '<div>'+(L?'Archive is locked':'Loading…')+'</div>';
+  var st=$('ac-sto'), sp=AC.space; st.classList.toggle('hidden', !sp);
+  if(sp){ st.querySelector('.prog div').style.width=Math.min(100, 100*sp.used/sp.total)+'%'; st.querySelector('span').textContent=gb(sp.used)+' of '+gb(sp.total)+' used in Dropbox'; }
+  var h='<h3>Archive security</h3><div class="card">';
+  if(L) h+=acRow('Archive is locked','Unlock it to change these settings',[['unlock','Unlock']]);
+  else {
+    h+=acRow('Passphrase','Opens the archive on any device',[['pass','Change']]);
+    h+=acRow('Passkey', rec ? 'On for this device'+(rec.added?' since '+day(rec.added/1000):'') : AC.bio ? 'Unlock with Face ID or Touch ID on this device' : 'This browser has no Face ID or Touch ID',
+      rec ? [['bio','Replace'],['biooff','Remove',1]] : AC.bio ? [['bio','Set up']] : []);
+    h+=acRow('Recovery key','Check that the one you saved still works',[['rec','Test']]);
+  }
+  h+='</div>';
+  if(!L) h+='<h3>Private photos</h3><div class="card">'+acRow('Password', PRIV.pw ? (n ? num(n)+(n===1?' item':' items')+' hidden until unlocked' : 'On. Nothing is marked private yet') : 'Blur chosen photos until you unlock them',[['priv', PRIV.pw?'Change':'Add']])+'</div>';
+  h+='<h3>Options</h3><div class="card"><div class="it"><div><label for="ac-min">Auto-lock</label><small>After the app is in the background</small></div><select id="ac-min">'+[1,5,15,60].map(function(m){ return '<option value="'+m+'"'+(m===mins?' selected':'')+'>'+(m===60?'1 hour':m+' min')+'</option>'; }).join('')+'</select></div>';
+  if(!L) h+=acRow('Archive updated '+(META?esc(META.generated):''),'New messages appear after the Mac runs the archiver',[['refresh','Refresh']]);
+  $('ac-body').innerHTML=h+'</div>';
+  $('ac-lock').classList.toggle('hidden', L);
+}
+function gb(b){ return b>=1e12 ? (b/1e12).toFixed(1)+' TB' : Math.round(b/1e9)+' GB'; }
+async function acLoad(){
+  var a=await Promise.all([bioAvailable(), AC.me || rpc('users/get_current_account', null).then(function(j){ return {name:j.name.display_name, email:j.email}; }).catch(function(){}), rpc('users/get_space_usage', null).catch(function(){})]);
+  AC.bio=!!a[0]; if(a[1]) AC.me=a[1];
+  if(a[2] && a[2].allocation && a[2].allocation.allocated) AC.space={used:a[2].used, total:a[2].allocation.allocated};
+  acRender();
+}
+function acOpen(){ acSay(''); $('ac').className='on'; document.body.style.overflow='hidden'; acRender(); $('ac').querySelector('.sheet').focus(); acLoad(); }
+function acClose(){ $('ac').className=''; document.body.style.overflow=''; $('acb').focus(); }
+
+// Changing the passphrase only re-wraps the master key in keys.json: no archive file is touched, and the recovery key, every
+// device's passkey and the Mac script keep working. The new file is checked before upload, replaces only the exact revision that
+// was read, and is read back afterwards. The other fields (the Mac script relies on "check") are copied as they are.
+function sameKey(a, b){ return hex(a)===hex(b); }
+async function confirmOwner(){
+  var keys=await loadKeys(), useRec=false, rec=bioStored();
+  function mine(mk){ if(!sameKey(mk, VAULT.mk)) throw new Error('This belongs to a different archive'); return true; }
+  return pvShow({title:'Confirm it\u2019s you', text:'Enter the current passphrase.', ph:'Current passphrase', input:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    rec ? {label:'Use passkey', fn:async function(){ return mine(await bioUnlockVault()); }} : null,
+    {label:'Recovery key', fn:function(){ useRec=!useRec; $('pv-a').value=''; $('pv-a').placeholder=useRec?'Recovery key':'Current passphrase'; $('pv-p').textContent='Enter the '+(useRec?'recovery key.':'current passphrase.'); }},
+    {label:'Continue', primary:true, fn:async function(a){
+      if(!a){ $('pv-e').textContent='Type the '+(useRec?'recovery key':'passphrase'); return; }
+      $('pv-e').textContent='Checking…'; var mk;
+      try { mk = useRec ? await mkFromRecovery(keys, a) : await mkFromPass(keys, a); } catch(e){ $('pv-e').textContent='Wrong '+(useRec?'recovery key':'passphrase'); return; }
+      return mine(mk); }}].filter(Boolean)});
+}
+async function savePassphrase(pw){
+  var path=ARCHIVE+'/keys.json', mk=VAULT.mk, rev=(await rpc('files/get_metadata', {path:path})).rev, cur=JSON.parse(await download(path));
+  if(!cur.mk_pw || !cur.mk_rec || !cur.iter) throw new Error('The key file is not in the expected format. Nothing was changed.');
+  var next=Object.assign({}, cur), salt=crypto.getRandomValues(new Uint8Array(16)); next.salt=b64(salt.buffer); next.mk_pw=await wrapMk(await pbkdf2Key(pw, salt, cur.iter), mk);
+  var text=JSON.stringify(next, null, 1);
+  async function opens(t){ try { return sameKey(await mkFromPass(JSON.parse(t), pw), mk); } catch(e){ return false; } }
+  if(!(await opens(text))) throw new Error('The new passphrase could not be checked. Nothing was changed.');
+  var err=null;
+  try { await dbxFetch('https://content.dropboxapi.com/2/files/upload', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path, mode:{'.tag':'update', update:rev}, autorename:false, mute:true}), 'Content-Type':'application/octet-stream'}, body:TE.encode(text)}); }
+  catch(e){ err=e; }                                   // the reply can be lost after the file was saved, so what Dropbox holds decides
+  var back; try { back=await download(path); } catch(e){ throw err || new Error('Saved, but Dropbox could not be read back. Try the new passphrase before relying on it; the old one may still apply.'); }
+  if(!(await opens(back))) throw err || new Error('Dropbox does not have the new key file yet. Keep using the old passphrase and try again.');
+  VAULT.keys=JSON.parse(back);
+}
+async function changePassphrase(){
+  if(!(await confirmOwner())) return;
+  var ok=await pvShow({title:'New passphrase', text:'At least 12 characters. A few unrelated words are strong and easy to type.', ph:'New passphrase', ph2:'Repeat it', input:true, confirm:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    {label:'Save', primary:true, fn:async function(a, b){
+      if(a.length<12){ $('pv-e').textContent='Use at least 12 characters'; return; }
+      if(a!==b){ $('pv-e').textContent='The two passphrases differ'; return; }
+      if(PV_BUSY) return; PV_BUSY=true; $('pv-e').textContent='Saving…';
+      try { await savePassphrase(a); return true; } catch(e){ $('pv-e').textContent=friendlyWrite(e); return; } finally { PV_BUSY=false; } }}]});
+  if(ok) acSay('Passphrase changed. Use the new one on every device; passkeys and the recovery key still work.');
+}
+var PV_BUSY=false;
+async function setPasskey(){
+  var had=!!bioStored();
+  var ok=await pvShow({title: had ? 'Replace the passkey?' : 'Set up a passkey', text: had ? 'This makes a new passkey for this device. The current one stops unlocking the archive.' : 'Unlock the archive on this device with Face ID or Touch ID. The passphrase keeps working.', buttons:[
+    {label:'Cancel', fn:function(){ return false; }}, {label: had ? 'Replace' : 'Set up', primary:true, fn:async function(){ await bioEnrollVault(); return true; }}]});
+  if(ok) acSay('Passkey is on for this device.');
+}
+async function removePasskey(){
+  var ok=await pvShow({title:'Remove the passkey?', text:'This device will ask for the passphrase. You can also delete “Messages Archive” in your password manager.', buttons:[
+    {label:'Cancel', fn:function(){ return false; }}, {label:'Remove', primary:true, fn:function(){ localStorage.removeItem('enc_bio'); return true; }}]});
+  if(ok) acSay('Passkey removed from this device.');
+}
+async function testRecovery(){
+  var keys=await loadKeys();
+  var ok=await pvShow({title:'Test the recovery key', text:'Type the key you saved. Nothing is changed.', ph:'Recovery key', input:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    {label:'Test', primary:true, fn:async function(a){ if(!a) return; $('pv-e').textContent='Checking…'; try { if(sameKey(await mkFromRecovery(keys, a), VAULT.mk)) return true; } catch(e){} $('pv-e').textContent='That key does not open this archive'; }}]});
+  if(ok) acSay('The recovery key works. Keep it somewhere safe.');
+}
+async function privPassword(){
+  if(!PRIV.pw){ if(await privSetup()){ await privSave(); acSay(PRIV.sync==='dropbox' ? 'Password added. Open a photo and tap Mark private to hide it.' : 'Password added on this device only; Dropbox refused the write.', PRIV.sync!=='dropbox'); } return; }
+  var ok=await pvShow({title:'Change private photos password', text:'Enter the current password.', ph:'Current password', input:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    PRIV.cred ? {label:'Use passkey', fn:async function(){ await bioVerify(); return true; }} : null,
+    {label:'Continue', primary:true, fn:async function(a){ if(!(await pwCheck(a))){ $('pv-e').textContent='Wrong password'; return; } return true; }}].filter(Boolean)});
+  if(!ok) return;
+  ok=await pvShow({title:'New password', text:'It unlocks private photos on any device.', ph:'New password', ph2:'Repeat it', input:true, confirm:true, buttons:[
+    {label:'Cancel', fn:function(){ return false; }},
+    {label:'Save', primary:true, fn:async function(a, b){ if(a.length<4){ $('pv-e').textContent='Use at least 4 characters'; return; } if(a!==b){ $('pv-e').textContent='The two passwords differ'; return; } await pwSet(a); return true; }}]});
+  if(!ok) return;
+  await privSave(); acSay(PRIV.sync==='dropbox' ? 'Private photos password changed.' : 'Changed on this device only; Dropbox refused the write.', PRIV.sync!=='dropbox');
+}
+var AC_DO={pass:changePassphrase, bio:setPasskey, biooff:removePasskey, rec:testRecovery, priv:privPassword,
+  unlock:async function(){ acClose(); if(await unlockAndLoad()) route(); },
+  refresh:async function(){ acSay('Checking Dropbox…'); await loadIndex(true); update(); acSay('Up to date.'); }};
+$('acb').addEventListener('click', acOpen);
+$('ac-x').addEventListener('click', acClose);
+$('ac').addEventListener('click', function(e){
+  if(e.target===this){ acClose(); return; }
+  var b=e.target.closest('[data-a]'); if(!b) return;
+  acSay(''); AC_DO[b.dataset.a]().catch(function(err){ acSay(acErr(err), true); }).then(acRender);
+});
+$('ac').addEventListener('change', function(e){ if(e.target.id!=='ac-min') return; LOCK_AFTER=+e.target.value*60000; try{ localStorage.setItem('lock_min', e.target.value); }catch(err){} });
+$('ac-lock').addEventListener('click', function(){ acClose(); lockVault(); });
+$('signout').addEventListener('click', signOut);
+document.addEventListener('keydown', function(e){
+  if(!$('ac').classList.contains('on') || $('pv').classList.contains('on')) return;
+  if(e.key==='Escape') acClose();
+  if(e.key==='Tab'){ var f=[].filter.call($('ac').querySelectorAll('button,select'), function(x){ return x.offsetParent; }), i=f.indexOf(document.activeElement); if(e.shiftKey ? i<=0 : i===f.length-1){ e.preventDefault(); f[e.shiftKey ? f.length-1 : 0].focus(); } }
+});
+
 // ------------------------------------------------------------------ routing
 function show(id){ ['connect','index','conv','bview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
 var IDX_Y = 0;
@@ -997,6 +1182,8 @@ if (location.search.indexOf('mock=1') >= 0) {
   SW_MODE = {mode:'local', base: location.origin + location.pathname.replace(/[^\/]*$/, '') + LOCAL};
   rpc = async function(ep, arg){
     if (ep === 'files/get_metadata') { var r = await fetch(localUrl(arg.path), {method:'HEAD'}); if (!r.ok) throw new Error('not_found ' + arg.path); return {rev: 'local-' + (r.headers.get('Last-Modified')||'') + '-' + (r.headers.get('Content-Length')||'')}; }
+    if (ep === 'users/get_current_account') return {name:{display_name:'Sample Person'}, email:'sample@example.com'};
+    if (ep === 'users/get_space_usage') return {used:1.72e11, allocation:{allocated:2e12}};
     throw new Error('mock: ' + ep);
   };
   uploadEnc = async function(){};
