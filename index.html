@@ -60,7 +60,7 @@ button.small{padding:4px 10px;font-size:13px}
 .att.priv{display:inline-block;overflow:hidden;border-radius:14px;max-width:100%}
 .att.priv video,.att.priv a{pointer-events:none}
 .lockb{font-size:16px;padding:4px 9px}
-#lb .cap button{margin-top:10px;font-size:14px;color:#ddd;border-color:#666}
+#lb .cap button{min-height:40px;padding:6px 16px;font-size:14px;color:#ddd;border-color:#666}
 #pv{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;display:none;align-items:center;justify-content:center;padding:20px calc(20px + var(--sar)) 20px calc(20px + var(--sal))}
 #pv.on{display:flex}
 #pv .box{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
@@ -158,12 +158,16 @@ h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--
 .missing{display:inline-block;padding:8px 12px;border:1px dashed var(--line);border-radius:12px;font-size:12px;color:var(--muted);background:var(--panel)}
 .foot{text-align:center;font-size:12px;color:var(--muted);padding:20px}
 /* lightbox */
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px calc(12px + var(--sar)) 12px calc(12px + var(--sal))}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal))}
 #lb.on{display:flex}
-#lb img,#lb video{max-width:100%;max-height:calc(100vh - 120px);object-fit:contain}
-#lb .cap{color:#ddd;font-size:14px;margin-top:10px;text-align:center}
+/* the caption and buttons keep their height; the photo gets what is left */
+#lbm{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+#lb img,#lb video{max-width:100%;max-height:100%;object-fit:contain}
+#lb .cap{flex:none;color:#ddd;font-size:14px;margin-top:10px;text-align:center}
+#lb .cb{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+@media (max-height:480px){#lb .cap{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:center;margin-top:6px}#lb .cb{margin-top:0}}
 #lb .cap a{color:#6cb4ff;margin:0 8px}
-#lb .x{position:absolute;top:calc(10px + var(--sat));right:calc(16px + var(--sar));color:#fff;font-size:30px;cursor:pointer;background:none;border:0;padding:4px 10px}
+#lb .x{position:absolute;top:calc(10px + var(--sat));right:calc(16px + var(--sar));width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:28px;line-height:44px;cursor:pointer;z-index:1}
 /* connect screen */
 #connect{max-width:520px;margin:60px auto;padding:0 20px;text-align:center}
 #connect p{color:var(--muted);font-size:14px}
@@ -690,7 +694,7 @@ async function openLb(path, kind, caption){
     var link = kind==='v' ? await mediaUrl(path) : await readUrl(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
     var im = $('lbm').querySelector('img'); if (im) im.onerror = function(){ im.onerror = null; thumb(path).then(function(u){ im.src = u; }, function(){}); };
-    $('lbc').innerHTML = caption + '<br><button type="button" class="ghost small" id="lbs" data-p="'+esc(path)+'">Save original</button><br><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button>';
+    $('lbc').innerHTML = '<div>'+caption+'</div><div class="cb"><button type="button" class="ghost small" id="lbs" data-p="'+esc(path)+'">Save original</button><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button></div>';
   } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
@@ -701,7 +705,7 @@ $('media').addEventListener('click', function(e){
   var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
   openLb(mediaPath(m), m[4], esc(fmtName(c[1]))+' · '+dayTime(m[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>');
 });
-$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target.id==='lbs'){ saveFile(e.target.dataset.p, e.target); return; } if(e.target===this||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
+$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target.id==='lbs'){ saveFile(e.target.dataset.p, e.target); return; } if(e.target===this||e.target.id==='lbm'||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLb(); });
 var timer=null;
 $('q').addEventListener('input', function(){ clearTimeout(timer); timer=setTimeout(update,180); });
