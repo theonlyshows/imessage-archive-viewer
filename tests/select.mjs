@@ -38,14 +38,14 @@ await new Promise(r => setTimeout(r, 800));
 try {
   const browser = await chromium.launch(), mk_ = o => browser.newContext({ serviceWorkers: 'block', ...o });
   const N = 700, OLD = 5, rows = [], T0 = Date.UTC(2026, 11, 20, 12) / 1000;
-  const pic = i => {   // small PNG gradient, a different colour for each photo
-    const w = 48, raw = Buffer.alloc((w * 3 + 1) * w), f = k => 128 + 100 * Math.sin(i * k); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) [f(1.3), f(2.1), f(3.7)].forEach((c, k) => { raw[y * (w * 3 + 1) + 1 + x * 3 + k] = Math.min(255, Math.max(0, c + (y - 24) * 1.6 + ((x - 24) ** 2 + (y - 30) ** 2 < 150 ? 50 : 0))); });
-    const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(d.length, 0); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), 4 + b.length); return o; }, h = Buffer.alloc(13); h.writeUInt32BE(w, 0); h.writeUInt32BE(w, 4); h[8] = 8; h[9] = 2;
+  const pic = (i, w = 48, h2 = w) => {   // small PNG gradient, a different colour for each photo
+    const raw = Buffer.alloc((w * 3 + 1) * h2), f = k => 128 + 100 * Math.sin(i * k); for (let y = 0; y < h2; y++) for (let x = 0; x < w; x++) [f(1.3), f(2.1), f(3.7)].forEach((c, k) => { raw[y * (w * 3 + 1) + 1 + x * 3 + k] = Math.min(255, Math.max(0, c + (y - 24) * 1.6 + ((x - 24) ** 2 + (y - 30) ** 2 < 150 ? 50 : 0))); });
+    const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(d.length, 0); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), 4 + b.length); return o; }, h = Buffer.alloc(13); h.writeUInt32BE(w, 0); h.writeUInt32BE(h2, 4); h[8] = 8; h[9] = 2;
     return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', h), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
   };
   for (let i = 0; i < N + OLD; i++) {
     const ts = i < N ? T0 - i * 3600 * 6 : T0 - 86400 * 400 - i, p = `raw/Attachments/${String(i).padStart(4, '0')}/IMG_${String(i % 50).padStart(4, '0')}.JPG`;
-    rows.push([0, i + 1, ts, encodeURIComponent(p), 'i', 'IMG.JPG']); if (i !== 3) put(p, 'photo ' + i);
+    rows.push([0, i + 1, ts, encodeURIComponent(p), 'i', 'IMG.JPG']); if (i !== 3) put(p, i === 5 ? pic(i, 900, 1600) : i === 6 ? pic(i, 1600, 700) : i === 7 ? pic(i, 500, 2400) : 'photo ' + i);
     put('thumbs/' + p + '.jpg', pic(i));
   }
   put('search/meta.js', `ARCHIVE_META(${JSON.stringify({ conversations: [conv('Bob')], messages: 1, media: rows.length, shards: 1, media_shards: 1, first: T0 - 86400 * 500, last: T0, generated: 'test' })});`);
@@ -147,7 +147,28 @@ try {
       await page.click('#acb'); await inside('the account panel is', '#ac .sheet'); await page.keyboard.press('Escape');
     }
   }
-  await Promise.all([phone(), computer(), duo()]);
+  // the photo view: whatever the photo's shape, its buttons stay on screen and nothing sits on top of anything else
+  async function viewer() {
+    const { ctx, page } = await session({ viewport: { width: 669, height: 902 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const cdp = await ctx.newCDPSession(page);
+    for (const [name, w, h, t, r, b] of [['Duo open, upright', 669, 951, 82, 0, 21], ['Duo open, landscape', 951, 669, 0, 84, 21], ['Duo closed, landscape', 594, 382, 0, 84, 21], ['iPhone', 390, 844, 59, 0, 34], ['small phone', 320, 568, 20, 0, 0]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: t, left: 0, right: r, bottom: b, topMax: t, leftMax: 0, rightMax: r, bottomMax: b } });
+      const bad = [];
+      for (const [i, shape] of [[5, 'tall'], [6, 'wide'], [7, 'very tall']]) {
+        await page.evaluate(i => document.querySelectorAll('#b-body .tile')[i].click(), i);
+        await page.waitForFunction(() => { const m = document.querySelector('#lbm img'); return m && m.naturalWidth > 400 && document.getElementById('lbp'); }); await page.waitForTimeout(80);
+        const q = await page.evaluate(() => { const R = e => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }, m = document.querySelector('#lbm img'); return { img: R(m), ratio: m.naturalWidth / m.naturalHeight, ctl: [...document.querySelectorAll('#lbs,#lbp,#lbc a,#lbx')].map(e => [e.id || 'link', R(e)]) }; });
+        for (const [id, c] of q.ctl) if (c.t < t || c.l < 0 || c.r > w - r || c.b > h - b) bad.push(`${shape}: ${id} off screen (${Math.round(c.t)}-${Math.round(c.b)} of ${h - b})`); else if (id !== 'lbx' && c.t < q.img.b - 1) bad.push(`${shape}: ${id} over the photo`);
+        const iw = q.img.r - q.img.l, ih = q.img.b - q.img.t; if (q.img.t < t - 1 || Math.abs(iw / ih - q.ratio) > 0.03 || Math.max(iw / (w - r), ih / (h - t - b)) < 0.55) bad.push(`${shape}: photo ${Math.round(iw)}x${Math.round(ih)} at ${Math.round(q.img.t)}`);
+        if (process.env.SHOTS && i === 5) await page.screenshot({ path: `${process.env.SHOTS}/view-${w}x${h}.png` });
+        await page.click('#lbx');
+      }
+      check(!bad.length, `${name}: photo and all its buttons fit` + (bad.length ? ' -> ' + bad.join('; ') : ''));
+    }
+    await page.evaluate(() => document.querySelectorAll('#b-body .tile')[7].click()); await page.waitForSelector('#lbp'); await page.mouse.click(8, 250); check(!(await page.isVisible('#lb')), 'tapping beside the photo still closes it');
+  }
+  await Promise.all([phone(), computer(), duo(), viewer()]);
   await browser.close();
 } finally { srv.kill(); }
 console.log(fails ? `\n${fails} failing` : '\nall passing');
