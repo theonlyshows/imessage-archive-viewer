@@ -3,7 +3,7 @@
 // 2. Encrypted media: requests to __enc/<opaque>/<name> are answered from the encrypted archive (format IMA1),
 //    decrypting only the chunks a Range request needs, so video and audio stream without a full download.
 //    The page hands over the HKDF key (non-extractable), the Dropbox token and the mode; nothing is persisted.
-var CACHE = 'shell-v3';
+var CACHE = 'shell-v4';
 var SHELL = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon.svg', './favicon-32.png', './favicon.ico'];
 var V = null, HDR = {}, LINKS = {}, TE = new TextEncoder();
 var MIME = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4',m4a:'audio/mp4',caf:'audio/x-caf',mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',amr:'audio/amr',pdf:'application/pdf'};
@@ -25,7 +25,8 @@ self.addEventListener('fetch', function (e) {
   if (u.origin !== location.origin || e.request.method !== 'GET') return;
   var m = u.pathname.match(/\/__enc\/([0-9a-f]{32})\/([^\/]+)$/);
   if (m) { e.respondWith(serveEnc(e.request, m[1], decodeURIComponent(m[2]))); return; }
-  e.respondWith(fetch(e.request).then(function (r) {
+  // cache:'no-cache' revalidates with the server (ETag) instead of trusting the HTTP cache, so a new shell shows up on the next launch
+  e.respondWith(fetch(e.request, {cache:'no-cache'}).then(function (r) {
     if (r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
     return r;
   }).catch(function () {
