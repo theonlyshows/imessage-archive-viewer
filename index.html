@@ -489,14 +489,34 @@ async function loadKeys(){ if(VAULT.keys) return VAULT.keys; VAULT.keys=JSON.par
 function bioStored(){ try{ return JSON.parse(localStorage.getItem('enc_bio')||'null'); }catch(e){ return null; } }
 async function prfSecret(cred, salt){
   var a=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname, allowCredentials:[{type:'public-key', id:unb64(cred), transports:['internal']}], userVerification:'required', timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
-  var r=a.getClientExtensionResults(); if(!r.prf||!r.prf.results||!r.prf.results.first) throw new Error('no prf'); return r.prf.results.first;
+  var r=a.getClientExtensionResults(); if(!r.prf||!r.prf.results||!r.prf.results.first) { var e=new Error('The passkey did not return a key'); e.name='PrfError'; throw e; }
+  return prfBytes(r.prf.results.first);
+}
+// Password manager extensions that take over passkeys in the browser can return the PRF output as base64(url) text or a plain
+// array instead of an ArrayBuffer. Read those too, but accept nothing except exactly 32 bytes: a damaged value must never become a key.
+function prfBytes(v){
+  var u=null;
+  try {
+    if(Object.prototype.toString.call(v)==='[object ArrayBuffer]') u=new Uint8Array(v);
+    else if(ArrayBuffer.isView(v)) u=new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+    else if(typeof v==='string') u=unb64(v.replace(/-/g,'+').replace(/_/g,'/'));
+    else if(v && typeof v==='object'){
+      var a=Array.isArray(v) ? v : v.type==='Buffer' && Array.isArray(v.data) ? v.data : Object.keys(v).length===32 ? Array.from({length:32}, function(_, i){ return v[i]; }) : [];
+      if(a.every(function(n){ return Number.isInteger(n) && n>=0 && n<256; })) u=Uint8Array.from(a);
+    }
+  } catch(e){}
+  if(!u || u.length!==32){ var err=new Error('The passkey returned a key this page cannot read'); err.name='PrfError'; throw err; }
+  return new Uint8Array(u);
 }
 async function prfKek(secret){ var k=await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']); return aesKey(await hkdfBits(k, new Uint8Array(0), 'imessage-archive/bio', 32)); }
 async function bioEnrollVault(){
   var c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:'Messages Archive', id:location.hostname}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:'Unlock archive', displayName:'Unlock archive'}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}], authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred'}, timeout:60000, attestation:'none', extensions:{prf:{}}}});
-  var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer), added:Date.now()}, kek;
-  if(ext.prf && ext.prf.enabled){ kek=await prfKek(await prfSecret(cred, salt)); rec.prf=true; }
-  else { var db=await idb(), dk=await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); await cachePut(db, {path:'__devicekey', key:dk}); kek=dk; rec.prf=false; }
+  var cred=b64(c.rawId), ext=c.getClientExtensionResults()||{}, salt=crypto.getRandomValues(new Uint8Array(32)), rec={cred:cred, salt:b64(salt.buffer), added:Date.now()}, kek=null;
+  if(ext.prf && ext.prf.enabled){
+    try { kek=await prfKek(await prfSecret(cred, salt)); rec.prf=true; }
+    catch(e){ if(e.name!=='PrfError') throw e; }        // confirmed, but no usable key came back: use the device key below
+  }
+  if(!kek){ var db=await idb(), dk=await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']); await cachePut(db, {path:'__devicekey', key:dk}); kek=dk; rec.prf=false; }
   rec.w=await wrapMk(kek, VAULT.mk); localStorage.setItem('enc_bio', JSON.stringify(rec)); localStorage.removeItem('enc_bio_no');
 }
 async function bioUnlockVault(){
