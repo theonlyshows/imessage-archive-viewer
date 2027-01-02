@@ -48,9 +48,10 @@ try {
     rows.push([0, i + 1, ts, encodeURIComponent(p), 'i', 'IMG.JPG']); if (i !== 3) put(p, i === 5 ? pic(i, 900, 1600) : i === 6 ? pic(i, 1600, 700) : i === 7 ? pic(i, 500, 2400) : 'photo ' + i);
     put('thumbs/' + p + '.jpg', pic(i));
   }
+  const other = ['v', 'a'].flatMap((k, j) => [T0 - 50, T0 - 86400 * 400].map((ts, i) => [0, 9000 + j * 10 + i, ts, encodeURIComponent(`raw/Attachments/x/${k}${i}.${k === 'v' ? 'MOV' : 'm4a'}`), k, k + i]));
   put('search/meta.js', `ARCHIVE_META(${JSON.stringify({ conversations: [conv('Bob')], messages: 1, media: rows.length, shards: 1, media_shards: 1, first: T0 - 86400 * 500, last: T0, generated: 'test' })});`);
-  put('search/shard-0001.js', shard([[0, 1, T, 'Bob', 'hi']]));
-  put('search/media-0001.js', `ARCHIVE_MEDIA(1,${JSON.stringify(rows)});`);
+  put('search/shard-0001.js', shard([[0, 1, T, 'Bob', 'hi'], ...[T0, T0 - 86400 * 400].map((ts, i) => [0, 8000 + i, ts, 'Bob', 'https://example.com/page' + i])]));
+  put('search/media-0001.js', `ARCHIVE_MEDIA(1,${JSON.stringify([...rows, ...other])});`);
   async function session(o) {
   const ctx = await mk_(o);
   await ctx.addInitScript(() => {
@@ -128,7 +129,7 @@ try {
     const f = path.join(os.tmpdir(), 'sel' + port + '.zip'); await d.saveAs(f); const z = JSON.parse(execFileSync('python3', ['-I', '-c', 'import zipfile,json,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({n:z.read(n).decode() for n in z.namelist()}))', f])); fs.unlinkSync(f);
     check(Object.keys(z).length === 4 && z['IMG_0000 (2).jpg'] === 'photo 0' && z['IMG_0000.jpg'] === 'photo 50', 'zip holds the originals: ' + JSON.stringify(z));
     await page.keyboard.press('Escape'); check(!(await page.isVisible('#selbar')), 'Esc ends selecting');
-    await page.evaluate(() => { location.hash = ''; }); await page.fill('#q', 'bob'); await page.waitForTimeout(600); await page.click('#m-sel'); await page.click('#media .tile >> nth=2'); check(await n() === 1, 'search results can be selected too'); await act('all'); check(await n() === N + OLD, 'and Select all there'); await page.click('#vlock'); check(!(await page.isVisible('#selbar')), 'locking the archive ends selecting');
+    await page.evaluate(() => { location.hash = ''; }); await page.fill('#q', 'bob'); await page.waitForTimeout(600); await page.click('#m-sel'); await page.click('#media .tile >> nth=2'); check(await n() === 1, 'search results can be selected too'); await act('all'); check(await n() === N + OLD + other.length, 'and Select all there: ' + await n()); await page.click('#vlock'); check(!(await page.isVisible('#selbar')), 'locking the archive ends selecting');
   }
   // iPhone Duo opened, landscape (951x585 in Safari): the camera and status area take a strip at one side, not at the top
   async function duo() {
@@ -168,7 +169,34 @@ try {
     }
     await page.evaluate(() => document.querySelectorAll('#b-body .tile')[7].click()); await page.waitForSelector('#lbp'); await page.mouse.click(8, 250); check(!(await page.isVisible('#lb')), 'tapping beside the photo still closes it');
   }
-  await Promise.all([phone(), computer(), duo(), viewer()]);
+  // "View all" inside one conversation: every year in one list that loads as you scroll and lets go of thumbnails far away
+  async function viewAll() {
+    const { page, n, act } = await session({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    check(!(await page.textContent('#b-years')).includes('View all'), 'the main Photos page is unchanged');
+    for (const kind of ['photos', 'videos', 'links', 'audio']) {
+      await page.evaluate(k => { location.hash = '#cb/bob.html/' + k; }, kind); await page.waitForTimeout(200);
+      check(await page.textContent('#b-years a >> nth=0') === 'View all' && await page.textContent('#b-years a.on') === '2026', kind + ' has View all, and still opens on the latest year');
+      await page.tap('#b-years a >> nth=0'); await page.waitForTimeout(400);
+      if (kind === 'photos') continue;
+      check(await page.locator('#b-body .row, #b-body .tile').count() === 2 && await page.locator('#b-body .month').count() === 2, kind + ': View all shows both years');
+    }
+    await page.evaluate(() => { location.hash = '#cb/bob.html/photos'; }); await page.waitForTimeout(200); await page.tap('#b-years a >> nth=0'); await page.waitForTimeout(700);
+    const tiles = () => page.locator('#b-body .tile').count(), imgs = () => page.locator('#b-body .tile img').count();
+    check(await page.textContent('#b-years a.on') === 'View all' && await page.textContent('#b-sub') === `Bob \u00b7 ${N + OLD} in all`, 'View all is marked and the count covers every year: ' + await page.textContent('#b-sub'));
+    check(await tiles() === 240, 'it does not load everything at once: ' + await tiles());
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/all-phone.png' });
+    let most = 0; for (let k = 0; k < 90 && !(await page.evaluate(() => innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && !document.getElementById('b-more'))); k++) { await page.evaluate(() => scrollBy(0, 450)); await page.waitForTimeout(150); most = Math.max(most, await imgs()); }
+    check(await tiles() === N + OLD, 'scrolling reaches the oldest photo without a button: ' + await tiles());
+    check(most < 400, 'thumbnails far from the screen are let go, at most ' + most + ' held');
+    const shown = () => page.evaluate(() => { const v = [...document.querySelectorAll('#b-body .tile')].filter(t => { const b = t.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }); return v.length > 0 && v.every(t => { const i = t.querySelector('img'); return i && i.complete && i.naturalWidth > 0; }); });
+    await page.waitForTimeout(500); check(await shown(), 'the oldest photos show');
+    await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(900); check(await shown(), 'the newest show again after scrolling back');
+    await page.tap('#b-years a:has-text("2026")'); await page.waitForTimeout(900); check(await shown() && await tiles() === 240, 'and again in a single year');
+    await page.tap('#b-years a >> nth=0'); await page.waitForTimeout(400); await page.tap('#b-sel'); await act('all'); check(await n() === N + OLD, 'Select all takes every year'); await page.tap('#b-sel');
+    await page.tap('#b-body .tile >> nth=0'); await page.waitForTimeout(300); check(await page.isVisible('#lbf') && await page.isVisible('#lbp'), 'a photo opens with its usual buttons'); await page.tap('#lbx');
+    await page.tap('#b-back'); await page.waitForTimeout(200); check(/^#c\/bob/.test(await page.evaluate(() => location.hash)), 'back goes to the conversation');
+  }
+  await Promise.all([phone(), computer(), duo(), viewer(), viewAll()]);
   await browser.close();
 } finally { srv.kill(); }
 console.log(fails ? `\n${fails} failing` : '\nall passing');

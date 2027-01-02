@@ -450,7 +450,7 @@ async function readText(logical){ return TD.decode(await readBytes(logical)); }
 var MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',tif:'image/tiff',tiff:'image/tiff',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4',m4a:'audio/mp4',caf:'audio/x-caf',mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',amr:'audio/amr',pdf:'application/pdf',txt:'text/plain',vcf:'text/vcard'};
 function mimeOf(name){ var e=String(name).split('.').pop().toLowerCase(); return MIME[e]||'application/octet-stream'; }
 var URLS=[];
-async function readUrl(logical){ var u=URL.createObjectURL(new Blob([await readBytes(logical)], {type:mimeOf(logical)})); URLS.push(u); if(URLS.length>400) URL.revokeObjectURL(URLS.shift()); return u; }
+async function readUrl(logical){ var u=URL.createObjectURL(new Blob([await readBytes(logical)], {type:mimeOf(logical)})); URLS.push(u); if(URLS.length>400){ var old=URLS.shift(); URL.revokeObjectURL(old); delete THUMB_CACHE[THUMB_OF[old]]; delete THUMB_OF[old]; } return u; }
 // save an original: the share sheet where Web Share takes files (iOS, iPadOS: Save to Files / Save Video, then back to the app),
 // else a download link. A home-screen web app has no browser chrome, so an <a download> there strands the user on Safari's
 // "Open in…" page. Safari only allows share() inside a tap's activation window, which an async fetch can outlive: then the
@@ -481,8 +481,8 @@ function swSend(){ if(!swOn()) return; var m={type:'vault', hkdf:VAULT.hkdf, arc
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function(e){ var d=e.data||{}; if(d.type==='need-vault'){ if(vaultLocked()) return; token().then(swSend, function(){}); } });
 async function mediaUrl(logical){ if(swOn() && !vaultLocked()){ await token(); swSend(); return '__enc/'+(await encName(logical))+'/'+encodeURIComponent(logical.split('/').pop()); } return readUrl(logical); }
 // thumbnails: made by the archiver (512 px JPEG), stored encrypted next to the originals
-var THUMB_CACHE = {};
-function thumb(logical){ var c=THUMB_CACHE[logical]; if(c) return c; return THUMB_CACHE[logical]=readUrl('thumbs/'+logical+'.jpg').catch(function(e){ delete THUMB_CACHE[logical]; throw e; }); }
+var THUMB_CACHE = {}, THUMB_OF = {};      // THUMB_OF: url -> path, so a url that is released is not handed out again
+function thumb(logical){ var c=THUMB_CACHE[logical]; if(c) return c; return THUMB_CACHE[logical]=readUrl('thumbs/'+logical+'.jpg').then(function(u){ THUMB_OF[u]=logical; return u; }).catch(function(e){ delete THUMB_CACHE[logical]; throw e; }); }
 
 // ---- unlock: passphrase, recovery key, or Face ID / Touch ID (WebAuthn PRF) on this device
 async function loadKeys(){ if(VAULT.keys) return VAULT.keys; VAULT.keys=JSON.parse(await download(ARCHIVE+'/keys.json')); return VAULT.keys; }
@@ -557,7 +557,7 @@ async function unlockVault(){
 function lockVault(){
   selEnd();
   VAULT.hkdf=null; VAULT.mk=null; VAULT.nameKey=null; NAME_CACHE={};
-  URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS=[]; THUMB_CACHE={}; CONV_CACHE={}; CV.fname=null; CV.chunks=null;
+  URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS=[]; THUMB_CACHE={}; THUMB_OF={}; CONV_CACHE={}; CV.fname=null; CV.chunks=null;
   META=null; SH={}; MD={}; CONV=[]; LINKS=null; B.items=null; B.built=null; MEDIA_HITS=[]; favClear();
   if(swOn()) navigator.serviceWorker.controller.postMessage({type:'lock'});
   $('thread').innerHTML=''; $('b-body').innerHTML=''; $('convs').innerHTML=''; $('media').innerHTML=''; $('msgs').innerHTML=''; $('stats').textContent='';
@@ -980,11 +980,11 @@ function openBrowse(kind, year, fname){
   order.sort(function(a,b){ return b-a; });
   var scope = ci!==null ? fmtName(META.conversations[ci][1])+' · ' : '';
   if(!order.length){ $('b-years').innerHTML=''; $('b-sub').textContent=scope+'None in the archive yet'; $('b-body').innerHTML=''; B.list=[]; return; }
-  year = (year && ys[year]) ? +year : order[0]; B.year=year;
-  $('b-sub').textContent=scope+num(items.length)+' in all · '+num(ys[year])+' in '+year;
-  $('b-years').innerHTML=order.map(function(y){ return '<a href="'+bHref(kind,y,fname)+'"'+(y===year?' class="on"':'')+'>'+y+'</a>'; }).join('');
-  var list=[]; items.forEach(function(it){ if(new Date(it[2]*1000).getFullYear()===year) list.push(it); });
-  B.list=list; B.shown=0; B.cur=''; B.grid=null; $('b-body').innerHTML='';
+  var many = ci!==null && order.length>1, all = many && year==='all';     // "View all": every year of one conversation in one list
+  year = all ? null : (year && ys[year]) ? +year : order[0]; B.year=year;
+  $('b-sub').textContent=scope+num(items.length)+' in all'+(all ? '' : ' · '+num(ys[year])+' in '+year);
+  $('b-years').innerHTML=(many ? '<a href="'+bHref(kind,'all',fname)+'"'+(all?' class="on"':'')+'>View all</a>' : '')+order.map(function(y){ return '<a href="'+bHref(kind,y,fname)+'"'+(y===year?' class="on"':'')+'>'+y+'</a>'; }).join('');
+  B.list=all ? items : items.filter(function(it){ return new Date(it[2]*1000).getFullYear()===year; }); B.shown=0; B.cur=''; B.grid=null; bObs.disconnect(); farObs.disconnect(); moreObs.disconnect(); $('b-body').innerHTML='';
   bMore(); window.scrollTo(0,0); selBar();
 }
 function tileHtml(it,i){ return '<div class="tile'+(SEL.set.has(it)?' sel':'')+(isPriv(mediaPath(it))?' priv':'')+favCls(it)+'" data-b="'+i+'">'+esc(it[5])+FAV_BADGE+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
@@ -996,16 +996,24 @@ function bMore(){
     if(ym!==B.cur){ B.cur=ym; var h=document.createElement('h2'); h.className='month'; h.textContent=ym; frag.appendChild(h); if(grid){ h.insertAdjacentHTML('beforeend', '<button type="button" class="ghost small" data-from="'+i+'">Select month</button>'); B.grid=document.createElement('div'); B.grid.className='grid'; frag.appendChild(B.grid); } }
     tmp.innerHTML = kind==='l' ? linkRow(it,i) : kind==='a' ? audioRow(it,i) : tileHtml(it,i);
     var el=tmp.firstChild; (grid?B.grid:frag).appendChild(el);
-    if(grid) bObs.observe(el); else if(kind==='a') bObs.observe(el.querySelector('audio'));
+    if(grid){ bObs.observe(el); farObs.observe(el); } else if(kind==='a') bObs.observe(el.querySelector('audio'));
   }
   B.shown=end;
   var more=$('b-more'); if(more) more.remove();
   body.appendChild(frag);
-  if(end<list.length){ more=document.createElement('button'); more.id='b-more'; more.className='ghost'; more.type='button'; more.textContent='Show more · '+num(list.length-end)+' left'; more.addEventListener('click', bMore); body.appendChild(more); }
+  if(end<list.length){ more=document.createElement('button'); more.id='b-more'; more.className='ghost'; more.type='button'; more.textContent='Show more · '+num(list.length-end)+' left'; more.addEventListener('click', bMore); body.appendChild(more); if(B.year===null) moreObs.observe(more); }
 }
-var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.isIntersecting) return; bObs.unobserve(e.target); var it=B.list[+e.target.dataset.b]; if(!it) return;
-  if(e.target.tagName==='AUDIO'){ mediaUrl(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
-  else { thumb(mediaPath(it)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
+// A long list stays light: a thumbnail is fetched when its tile comes near the screen and stays there a moment (tiles that fly past
+// in a fast scroll are skipped), and it is dropped again once the tile is far away.
+var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ var t=e.target;
+  if(t.tagName==='AUDIO'){ if(!e.isIntersecting) return; bObs.unobserve(t); var a=B.list[+t.dataset.b]; if(a) mediaUrl(mediaPath(a)).then(function(l){ t.src=l; }, function(){}); return; }
+  t._near=e.isIntersecting; if(t._near) setTimeout(function(){ bThumb(t); }, 80); }); }, {rootMargin:'300px'});
+var farObs=new IntersectionObserver(function(es){ es.forEach(function(e){ var t=e.target; t._far=!e.isIntersecting; if(t._far){ var img=t.querySelector('img'); if(img) img.remove(); } }); }, {rootMargin:'3000px'});
+var moreObs=new IntersectionObserver(function(es){ if(es.some(function(e){ return e.isIntersecting; })) bMore(); }, {rootMargin:'1200px'});     // View all: the next part loads by itself
+function bThumb(t){
+  var it=B.list[+t.dataset.b]; if(!it || !t.isConnected || !t._near || t._busy || t.querySelector('img')) return; t._busy=true;
+  thumb(mediaPath(it)).then(function(src){ t._busy=false; if(t._far || !t.isConnected) return; var img=new Image(); img.src=src; t.appendChild(img); }, function(){ t._busy=false; });
+}
 $('b-body').addEventListener('click', function(e){ if(selClick(e, 'bview')) return; var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], lbCap(it, c)); });
 
 // ------------------------------------------------------------------ private photos: blurred until unlocked with Face ID / Touch ID or a password
@@ -1617,7 +1625,7 @@ function route(){
   var h = location.hash;
   var m = h.match(/^#c\/([^\/]+)(?:\/(.+))?$/);
   var b = h.match(/^#b\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
-  var cb = h.match(/^#cb\/([^\/]+)\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
+  var cb = h.match(/^#cb\/([^\/]+)\/(photos|videos|links|audio)(?:\/(\d{4}|all))?$/);
   var f = h.match(/^#f(?:\/(conversations|media|messages))?$/);
   if (!$('fview').classList.contains('hidden')) FV.y = window.scrollY;
   if (f) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openFavs(f[1] || null); return; }
