@@ -191,11 +191,28 @@ h2.sec{font:600 13px/1.3 var(--serif);text-transform:uppercase;letter-spacing:.0
 #selbar .r{display:flex;align-items:center;gap:8px;min-height:44px}
 #selbar .n{flex:1;min-width:0;font-weight:600;font-size:15px}
 #selbar .n small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
-#selbar .a button{flex:1}
-#selbar button{min-height:40px;padding:0 14px;font-size:15px}
+#selbar .a button{flex:1 1 auto;padding:0 8px}
+#selbar button{min-height:40px;font-size:15px}#selbar .top2 button{padding:0 14px}
 #selbar button:disabled{opacity:.4}
 body.picking #bview .wrap,body.picking #index .wrap{padding-bottom:calc(150px + var(--sab))}
 @media (min-width:700px){#selbar .in{display:flex;gap:16px}#selbar .in .top2{flex:1}#selbar .a button{flex:none}}
+/* favorites */
+.star{flex:none;width:44px;min-height:44px;padding:0;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;-webkit-tap-highlight-color:transparent}
+.star::before{content:"\2606"}
+.star.on{color:var(--accent)}
+.star.on::before{content:"\2605"}
+.rw{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.rw .row{flex:1;min-width:0;border-bottom:0}
+.bar .star{font-size:22px;margin:-4px 0}
+.m .t .star{position:relative;width:auto;min-height:0;margin-left:6px;font-size:14px;vertical-align:-1px;opacity:.6}
+.m .t .star::after{content:"";position:absolute;inset:-9px -14px}
+.m .t .star.on{opacity:1}
+@media (hover:hover){.m .t .star:not(.on){opacity:0}.m:hover .t .star,.m .t .star:focus-visible{opacity:1}}
+.tile .fs{display:none;position:absolute;left:6px;bottom:4px;z-index:1;color:#fff;font-size:17px;line-height:1;text-shadow:0 0 4px rgba(0,0,0,.9)}
+.tile.fav .fs{display:block}
+#f-none{color:var(--muted);text-align:center;max-width:340px;margin:60px auto;font-size:15px}
+#f-note{font-size:13px;color:var(--muted);margin-top:12px}
+#f-note:empty{display:none}
 /* account panel */
 .av{--p:0;position:relative;flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:conic-gradient(#34c759 calc(var(--p)*1%),var(--line) 0);display:inline-flex;align-items:center;justify-content:center}
 .av span{position:absolute;inset:3px;border-radius:50%;background:var(--me);color:#fff;font-weight:600;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--panel)}
@@ -251,7 +268,7 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
       <input id="q" type="search" placeholder="Search — a name, a number, or words from a message" autocomplete="off" enterkeyhint="search">
       <div class="dates"><label>From<span class="ph">Any date</span><input id="from" type="date"></label><label>To<span class="ph">Any date</span><input id="to" type="date"></label><button id="clear" type="button" class="ghost">Clear</button></div>
       <nav id="ypills" class="pills"></nav>
-      <nav id="browse" class="pills brow"><span class="lbl">Browse</span><a href="#b/photos" data-k="i">Photos</a><a href="#b/videos" data-k="v">Videos</a><a href="#b/links" data-k="l">Links</a><a href="#b/audio" data-k="a" class="hidden">Audio</a></nav>
+      <nav id="browse" class="pills brow"><span class="lbl">Browse</span><a href="#f" id="favp">&#9733; Favorites</a><a href="#b/photos" data-k="i">Photos</a><a href="#b/videos" data-k="v">Videos</a><a href="#b/links" data-k="l">Links</a><a href="#b/audio" data-k="a" class="hidden">Audio</a></nav>
     </div>
   </div>
   <div id="status"></div>
@@ -272,9 +289,21 @@ body.locked #top .search, body.locked #index .wrap .sec, body.locked #index .sta
   <div class="wrap" id="b-body"></div>
 </div>
 
+<div id="fview" class="hidden">
+  <div id="top">
+    <div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1>Favorites</h1><div class="sub" id="f-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
+    <nav id="f-pills" class="pills"></nav>
+  </div>
+  <div class="wrap"><div id="f-note" role="status"></div><div id="f-none" class="hidden"></div>
+    <section id="fs-c"><h2 class="sec">Conversations</h2><div id="f-convs"></div></section>
+    <section id="fs-p"><h2 class="sec">Photos &amp; Videos</h2><div id="f-media" class="grid"></div><div id="f-media-more"></div></section>
+    <section id="fs-m"><h2 class="sec">Messages</h2><div id="f-msgs"></div></section>
+  </div>
+</div>
+
 <div id="conv" class="hidden">
   <div id="top">
-    <div class="chead"><div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
+    <div class="chead"><div class="bar"><a class="back" href="#">&#8249; All</a><div class="who"><h1 id="cv-title"></h1><div class="sub" id="cv-sub"></div></div><button type="button" class="star" id="cv-fav" aria-label="Favorite conversation" aria-pressed="false"></button><button type="button" class="ghost small lockb hidden" title="Private photos">&#128274;</button></div>
     <div class="cvs"><input id="cq" type="search" placeholder="Search this conversation" autocomplete="off" enterkeyhint="search"><span class="n" id="cq-n"></span><button id="cq-prev" type="button" class="ghost small" title="Previous match">&#8249;</button><button id="cq-next" type="button" class="ghost small" title="Next match">&#8250;</button></div>
     <div id="cq-list" class="hidden"></div></div>
     <div class="cnav"><nav id="years"></nav><nav id="cmedia" class="pills brow hidden"></nav></div>
@@ -509,7 +538,7 @@ function lockVault(){
   selEnd();
   VAULT.hkdf=null; VAULT.mk=null; VAULT.nameKey=null; NAME_CACHE={};
   URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS=[]; THUMB_CACHE={}; CONV_CACHE={}; CV.fname=null; CV.chunks=null;
-  META=null; SH={}; MD={}; CONV=[]; LINKS=null; B.items=null; B.built=null; MEDIA_HITS=[];
+  META=null; SH={}; MD={}; CONV=[]; LINKS=null; B.items=null; B.built=null; MEDIA_HITS=[]; favClear();
   if(swOn()) navigator.serviceWorker.controller.postMessage({type:'lock'});
   $('thread').innerHTML=''; $('b-body').innerHTML=''; $('convs').innerHTML=''; $('media').innerHTML=''; $('msgs').innerHTML=''; $('stats').textContent='';
   if(location.hash) location.hash=''; applyVaultUi(); setStatus('Archive locked.');
@@ -518,7 +547,7 @@ function applyVaultUi(){ var L=vaultLocked(); var b=$('vlock'); b.textContent = 
 async function unlockAndLoad(){
   if(!(await unlockVault())) { setStatus('Archive locked. Tap Unlock to open it.'); return false; }
   try { await loadIndex(false); } catch(e) { setStatus('Could not load the archive index: ' + e.message, true); if (e.status === 401) show('connect'); return false; }
-  privLoad().then(acLoad).catch(function(){}); return true;
+  favLoad(); privLoad().then(acLoad).catch(function(){}); return true;
 }
 $('vlock').addEventListener('click', function(){ if(vaultLocked()) unlockAndLoad().then(function(ok){ if(ok) route(); }); else lockVault(); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden) VAULT.hiddenAt=Date.now(); else if(VAULT.hiddenAt && !vaultLocked() && Date.now()-VAULT.hiddenAt>LOCK_AFTER) lockVault(); });
@@ -605,6 +634,7 @@ function snippet(text, low, ts){
 }
 var MEDIA_HITS = [];
 function mediaPath(m){ return decodeURIComponent(m[3]); }
+function convRow(c){ return starRow('<a class="row" href="#c/'+encodeURIComponent(c[0])+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+day(c[4])+' – '+day(c[5])+'</span></div><div class="snip">'+num(c[3])+' messages'+(c[2]&&c[2]!==c[1]?' · '+esc(fmtNum(c[2])):'')+'</div></a>', 'c:'+c[0]); }
 function update(){
   if(!META) return;
   if(B.built!==META.last){ B.built=META.last; LINKS=null; B.items=null; buildYPills(); buildBrowse(); setTimeout(function(){ (window.requestIdleCallback||function(f){ f(); })(function(){ buildLinks(); }); }, 1500); }
@@ -625,7 +655,7 @@ function update(){
   $('s-conv').style.display=cl.length?'':'none';
   pager($('convs'), cl.length, active?5:200, 200, function(j){
     var c=META.conversations[cl[j]];
-    return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+day(c[4])+' – '+day(c[5])+'</span></div><div class="snip">'+num(c[3])+' messages'+(c[2]&&c[2]!==c[1]?' · '+esc(fmtNum(c[2])):'')+'</div></a>';
+    return convRow(c);
   });
   if(!active && SEL.view==='index') selEnd();
   if(!active){ $('s-media').style.display='none'; $('s-msg').style.display='none'; setStatus(''); return; }
@@ -651,7 +681,7 @@ function update(){
   $('s-msg').style.display=hits.length?'':'none';
   pager($('msgs'), hits.length, 100, 200, function(j){
     var r=hits[j], c=META.conversations[r[0]];
-    return '<a class="row" href="#c/'+encodeURIComponent(c[0])+'/'+r[1]+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+dayTime(r[2])+'</span></div><div class="snip"><b>'+esc(r[3])+':</b> '+snippet(r[4],r[5],ts)+'</div></a>';
+    return starRow('<a class="row" href="#c/'+encodeURIComponent(c[0])+'/'+r[1]+'"><div class="top"><span class="name">'+esc(fmtName(c[1]))+'</span><span class="when">'+dayTime(r[2])+'</span></div><div class="snip"><b>'+esc(r[3])+':</b> '+snippet(r[4],r[5],ts)+'</div></a>', 'm:'+c[0]+'/'+r[1]);
   });
   if(SEL.view==='index') selEnd();
   MEDIA_HITS=[];
@@ -670,7 +700,7 @@ function update(){
   $('s-media').style.display=MEDIA_HITS.length?'':'none';
   pager($('media'), MEDIA_HITS.length, 24, 48, function(j){
     var m=MEDIA_HITS[j];
-    return '<div class="tile'+(isPriv(mediaPath(m))?' priv':'')+'" data-i="'+j+'">'+esc(m[5])+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>';
+    return '<div class="tile'+(isPriv(mediaPath(m))?' priv':'')+favCls(m)+'" data-i="'+j+'">'+esc(m[5])+FAV_BADGE+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>';
   }, $('media-more'), function(start, end){
     var tiles=$('media').children;
     for(var j=start;j<end;j++) observeTile(tiles[j]);
@@ -695,7 +725,7 @@ async function openLb(path, kind, caption){
     var link = kind==='v' ? await mediaUrl(path) : await readUrl(path);
     $('lbm').innerHTML = kind==='v' ? '<video controls autoplay playsinline src="'+esc(link)+'"></video>' : '<img src="'+esc(link)+'" alt="">';
     var im = $('lbm').querySelector('img'); if (im) im.onerror = function(){ im.onerror = null; thumb(path).then(function(u){ im.src = u; }, function(){}); };
-    $('lbc').innerHTML = '<div>'+caption+'</div><div class="cb"><button type="button" class="ghost small" id="lbs" data-p="'+esc(path)+'">Save original</button><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button></div>';
+    $('lbc').innerHTML = '<div>'+caption+'</div><div class="cb"><button type="button" class="ghost small" id="lbs" data-p="'+esc(path)+'">Save original</button><button type="button" class="ghost small" id="lbp" data-p="'+esc(path)+'">'+(PRIV.set[pkey(path)]?'Remove from private':'Mark private')+'</button><button type="button" class="ghost small" id="lbf" data-f="'+esc('p:'+pkey(path))+'" data-p="'+esc(path)+'"></button></div>'; favLb();
   } catch(err) { $('lbc').textContent = friendly(err); }
 }
 function closeLb(){ $('lb').className=''; $('lbm').innerHTML=''; }
@@ -704,9 +734,10 @@ $('media').addEventListener('click', function(e){
   var el=e.target; while(el&&el!==this&&!(el.dataset&&el.dataset.i)) el=el.parentNode;
   if(!el||el===this) return;
   var m=MEDIA_HITS[+el.dataset.i], c=META.conversations[m[0]];
-  openLb(mediaPath(m), m[4], esc(fmtName(c[1]))+' · '+dayTime(m[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>');
+  openLb(mediaPath(m), m[4], lbCap(m, c));
 });
-$('lb').addEventListener('click', function(e){ if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target.id==='lbs'){ saveFile(e.target.dataset.p, e.target); return; } if(e.target===this||e.target.id==='lbm'||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
+function lbCap(m, c){ return (c ? esc(fmtName(c[1]))+' · ' : '')+dayTime(m[2])+(c ? '<br><a href="#c/'+encodeURIComponent(c[0])+'/'+m[1]+'">Show in conversation</a>' : ''); }
+$('lb').addEventListener('click', function(e){ if(e.target.id==='lbf'){ favToggle([e.target.dataset.f], null, e.target.dataset.p); return; } if(e.target.id==='lbp'){ togglePriv(e.target.dataset.p); return; } if(e.target.id==='lbs'){ saveFile(e.target.dataset.p, e.target); return; } if(e.target===this||e.target.id==='lbm'||e.target.id==='lbx') closeLb(); if(e.target.tagName==='A'&&e.target.getAttribute('href').charAt(0)==='#') closeLb(); });
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLb(); });
 var timer=null;
 $('q').addEventListener('input', function(){ clearTimeout(timer); timer=setTimeout(update,180); });
@@ -722,6 +753,8 @@ var CONV_CACHE = {};  // fname -> parsed {title, sub, foot, chunks:[{year, nodes
 async function openConv(fname, rid){
   show('conv');
   if (fname !== CV.fname) cqReset();
+  var bk=$('conv').querySelector('.back'); bk.href = FV.from || '#'; bk.textContent = FV.from ? '‹ Favorites' : '‹ All';
+  $('cv-fav').dataset.f='c:'+fname; favPaint($('cv-fav'));
   $('thread').innerHTML = ''; $('years').innerHTML = ''; $('cv-foot').textContent = ''; $('cmedia').innerHTML=''; $('cmedia').classList.add('hidden');
   var idx = -1; if (META) for (var i=0;i<META.conversations.length;i++) if (META.conversations[i][0]===fname) { idx=i; break; }
   $('cv-title').textContent = idx>=0 ? fmtName(META.conversations[idx][1]) : fname;
@@ -771,6 +804,7 @@ function renderChunk(i, focusId){
   if (i > 0) { var p = document.createElement('button'); p.className='ghost more'; p.textContent='‹ ' + CV.chunks[i-1].year; p.onclick=function(){ renderChunk(i-1); window.scrollTo(0,0); }; th.insertBefore(p, th.firstChild); }
   if (i < CV.chunks.length-1) { var nx = document.createElement('button'); nx.className='ghost more'; nx.textContent=CV.chunks[i+1].year + ' ›'; nx.onclick=function(){ renderChunk(i+1); window.scrollTo(0,0); }; th.appendChild(nx); }
   wireAttachments(th);
+  wireStars(th);
   cqMark();
   if (focusId) { var el = th.querySelector('[id="'+focusId+'"]'); if (el) { el.classList.add('hit'); setTimeout(function(){ el.scrollIntoView({block:'center'}); }, 50); } }
   else window.scrollTo(0, document.body.scrollHeight);
@@ -887,7 +921,7 @@ function kindOf(slug){ return {photos:'i',videos:'v',links:'l',audio:'a'}[slug];
 function mediaOfKind(kind){ var out=[]; for(var n=1;n<=(META.media_shards||0);n++){ var mr=MD[n]||[]; for(var i=0;i<mr.length;i++) if(mr[i][4]===kind) out.push(mr[i]); } return out; }
 function buildBrowse(){
   var cnt={i:0,v:0,a:0}; for(var n=1;n<=(META.media_shards||0);n++){ var mr=MD[n]||[]; for(var i=0;i<mr.length;i++) if(cnt[mr[i][4]]!==undefined) cnt[mr[i][4]]++; }
-  $('browse').querySelectorAll('a').forEach(function(a){ var k=a.dataset.k; if(k==='l') return; a.textContent=B_NAMES[k]+(cnt[k]?' ('+num(cnt[k])+')':''); a.classList.toggle('hidden', k==='a'&&!cnt[k]); });
+  $('browse').querySelectorAll('a').forEach(function(a){ var k=a.dataset.k; if(!k||k==='l') return; a.textContent=B_NAMES[k]+(cnt[k]?' ('+num(cnt[k])+')':''); a.classList.toggle('hidden', k==='a'&&!cnt[k]); });
 }
 var URL_RE=/\bhttps?:\/\/[^\s<>"'“”‘’]+|\bwww\.[^\s<>"'“”‘’]+/gi;
 function buildLinks(){
@@ -933,7 +967,7 @@ function openBrowse(kind, year, fname){
   B.list=list; B.shown=0; B.cur=''; B.grid=null; $('b-body').innerHTML='';
   bMore(); window.scrollTo(0,0); selBar();
 }
-function tileHtml(it,i){ return '<div class="tile'+(SEL.set.has(it)?' sel':'')+(isPriv(mediaPath(it))?' priv':'')+'" data-b="'+i+'">'+esc(it[5])+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
+function tileHtml(it,i){ return '<div class="tile'+(SEL.set.has(it)?' sel':'')+(isPriv(mediaPath(it))?' priv':'')+favCls(it)+'" data-b="'+i+'">'+esc(it[5])+FAV_BADGE+(it[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }
 function bMore(){
   var kind=B.kind, list=B.list, body=$('b-body'), grid=kind==='i'||kind==='v';
   var end=Math.min(list.length, B.shown+(grid?240:150)), frag=document.createDocumentFragment(), tmp=document.createElement('div');
@@ -952,7 +986,7 @@ function bMore(){
 var bObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.isIntersecting) return; bObs.unobserve(e.target); var it=B.list[+e.target.dataset.b]; if(!it) return;
   if(e.target.tagName==='AUDIO'){ mediaUrl(mediaPath(it)).then(function(l){ e.target.src=l; }, function(){}); }
   else { thumb(mediaPath(it)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); } }); }, {rootMargin:'300px'});
-$('b-body').addEventListener('click', function(e){ if(selClick(e, 'bview')) return; var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], esc(fmtName(c[1]))+' · '+dayTime(it[2])+'<br><a href="#c/'+encodeURIComponent(c[0])+'/'+it[1]+'">Show in conversation</a>'); });
+$('b-body').addEventListener('click', function(e){ if(selClick(e, 'bview')) return; var el=e.target.closest('.tile'); if(!el) return; var it=B.list[+el.dataset.b], c=META.conversations[it[0]]; openLb(mediaPath(it), it[4], lbCap(it, c)); });
 
 // ------------------------------------------------------------------ private photos: blurred until unlocked with Face ID / Touch ID or a password
 // A viewing screen inside this app only: the files themselves stay as they are in Dropbox and in the Mac archive pages.
@@ -1038,6 +1072,7 @@ function applyPriv(){
   document.querySelectorAll('.lockb').forEach(function(b){ b.classList.toggle('hidden', !n); b.innerHTML = locked ? '&#128274;' : '&#128275;'; b.title = locked ? n+' private · tap to unlock' : 'Private photos showing · tap to lock'; });
   document.querySelectorAll('#media .tile').forEach(function(t){ var m=MEDIA_HITS[+t.dataset.i]; t.classList.toggle('priv', !!m && isPriv(mediaPath(m))); });
   document.querySelectorAll('#b-body .tile').forEach(function(t){ var m=B.list[+t.dataset.b]; t.classList.toggle('priv', !!m && isPriv(mediaPath(m))); });
+  document.querySelectorAll('#f-media .tile').forEach(function(t){ var m=FV.media[+t.dataset.i]; t.classList.toggle('priv', !!m && isPriv(mediaPath(m))); });
   document.querySelectorAll('.att img[data-path], .att video[data-path]').forEach(function(el){ var a=el.closest('.att'); if(a) a.classList.toggle('priv', isPriv(el.dataset.path)); });
 }
 async function togglePriv(path){
@@ -1080,7 +1115,7 @@ function selBar(note){
   var n=SEL.set.size, off=n?'':' disabled';
   $('selbar').innerHTML='<div class="in"><div class="r top2"><div class="n" role="status">'+(n?num(n)+' selected':'Select items')+'<small>'+esc(note||(n?'':'Tap, or drag across photos'))+'</small></div>'+
     '<button type="button" class="ghost" data-s="all">'+(selAllOn()?'Deselect all':'Select all'+(SEL.view==='bview'&&B.year?' '+B.year:''))+'</button></div>'+
-    '<div class="r a"><button type="button" data-s="save"'+off+'>Save'+(n?' '+num(n):'')+'</button><button type="button" class="ghost" data-s="priv"'+off+'>'+(allPrivate()?'Remove from private':'Mark private')+'</button></div></div>';
+    '<div class="r a"><button type="button" data-s="save"'+off+'>Save'+(n?' '+num(n):'')+'</button><button type="button" class="ghost" data-s="priv"'+off+'>'+(allPrivate()?'Remove from private':'Mark private')+'</button><button type="button" class="ghost" data-s="fav"'+off+'>'+(allFav()?'Unfavorite':'\u2606 Favorite')+'</button></div></div>';
 }
 function selClick(e, view){                                  // true: the click was used for selecting
   if(Date.now()<SEL.noClick){ SEL.noClick=0; e.preventDefault(); return true; }
@@ -1158,6 +1193,7 @@ $('selbar').addEventListener('click', function(e){
   if(a==='all') selMany(0, selList().length);
   if(a==='save') selSave().catch(function(err){ SEL.job=null; selBar(friendly(err)); });
   if(a==='priv') selPrivate().catch(function(err){ selBar(friendly(err)); });
+  if(a==='fav') selFav();
   if(a==='go' && SEL.job) SEL.job.go();
   if(a==='stop' && SEL.job){ var j=SEL.job; j.stop=true; SEL.job=null; if(j.go) j.go(); selBar('Stopped. '+num(j.saved)+' saved'); }
 });
@@ -1223,6 +1259,164 @@ async function selSave(){
   if(SEL.job!==job) return;
   SEL.job=null; selBar(num(job.saved)+' saved'+(failed?'. '+num(failed)+' could not be read':''));
 }
+
+// ------------------------------------------------------------------ favorites: conversations, photos, videos and messages
+// One encrypted file in the vault, next to viewer-private.json. Every entry carries the time it was last changed and removals are
+// kept as entries too, so two devices merge instead of overwriting each other: per entry the later change wins. The file is only
+// ever replaced at the exact revision that was merged, and never when it exists but could not be read. A copy, encrypted the same
+// way, stays in this browser so a change made offline is not lost.
+// Keys: c:<conversation file>   m:<conversation file>/<message id>   p:<attachment path, as in the private list>
+var FAV = {items:{}, rev:undefined, ready:false, err:null, gen:0, seq:0, job:null, local:Promise.resolve(), last:0}, FAV_PATH = 'viewer-favorites.json';
+var FV = {part:null, media:[], from:null, y:0, back:false}, FAV_BADGE = '<span class="fs">&#9733;</span>';
+function favOn(k){ var it=FAV.items[k]; return !!(it && it.on); }
+function favCls(m){ return favOn('p:'+pkey(mediaPath(m))) ? ' fav' : ''; }
+function favMerge(a, b){ var o=Object.assign({}, a); Object.keys(b||{}).forEach(function(k){ var y=b[k]; if(y && typeof y==='object' && (!o[k] || (y.t||0)>(o[k].t||0))) o[k]=y; }); return o; }
+function favSame(a, b){ var x=Object.keys(a), y=Object.keys(b); return x.length===y.length && x.every(function(k){ return b[k] && a[k].t===b[k].t && a[k].on===b[k].on; }); }
+function favClear(){ FAV.items={}; FAV.rev=undefined; FAV.ready=false; FAV.err=null; FAV.gen++; FAV.job=null; FAV.last=0; FV.media=[]; FV.from=null; ['f-convs','f-media','f-media-more','f-msgs','f-pills'].forEach(function(id){ $(id).innerHTML=''; }); $('f-sub').textContent=''; $('favp').innerHTML='&#9733; Favorites'; }
+function favText(items){ return TE.encode(JSON.stringify({v:1, items:items})); }
+function favParse(buf){ var j=JSON.parse(TD.decode(buf)); if(!j || j.v!==1 || !j.items || typeof j.items!=='object') throw new Error('the favorites file is not in the expected format'); return j.items; }
+function favSaveLocal(){                                     // one at a time, so an older copy can't land last
+  var gen=FAV.gen;
+  FAV.local=FAV.local.then(async function(){ if(gen!==FAV.gen || vaultLocked()) return; var buf=await encryptAll(favText(FAV.items)); await cachePut(await idb(), {path:'enc:'+FAV_PATH, buf:buf}); }).catch(function(){});
+  return FAV.local;
+}
+async function favLoad(){
+  var gen=FAV.gen;
+  try { var rec=await cacheGet(await idb(), 'enc:'+FAV_PATH); if(rec){ var mine=favParse(await decryptAll(rec.buf)); if(gen!==FAV.gen) return; FAV.items=favMerge(FAV.items, mine); favShow(); } } catch(e){}
+  if(gen===FAV.gen) await favSync();
+}
+async function uploadRev(logical, bytes, rev){
+  var path=await encPath(logical), body=await encryptAll(bytes);
+  var r=await dbxFetch('https://content.dropboxapi.com/2/files/upload', {method:'POST', headers:{'Dropbox-API-Arg': apiArg({path:path, mode: rev ? {'.tag':'update', update:rev} : 'add', autorename:false, mute:true}), 'Content-Type':'application/octet-stream'}, body:body});
+  return (await r.json()).rev || null;
+}
+function favSync(){                                          // one run at a time; a change made meanwhile makes the run go round again
+  if(FAV.job) return FAV.job;
+  var gen=FAV.gen, job=(async function(){
+    for(var tries=0; tries<6; tries++){
+      var seq=FAV.seq, rev=null, theirs={};
+      try { rev=(await rpc('files/get_metadata', {path:await encPath(FAV_PATH)})).rev; } catch(e){ if(String(e.message).indexOf('not_found')<0) throw e; }
+      if(gen!==FAV.gen) return;
+      if(rev && rev===FAV.rev) theirs=FAV.remote; else if(rev) theirs=favParse(await readBytes(FAV_PATH));
+      if(gen!==FAV.gen) return;
+      var was=FAV.items, all=favMerge(was, theirs); FAV.items=all; FAV.rev=rev; FAV.remote=theirs; FAV.ready=true;
+      if(!favSame(was, all)){ favSaveLocal(); favShow(); }
+      if(!favSame(all, theirs)){
+        var sent=Object.assign({}, all);
+        try { var nr=await uploadRev(FAV_PATH, favText(sent), rev); if(gen!==FAV.gen) return; FAV.rev=nr||undefined; FAV.remote=sent; }
+        catch(e){ if(String(e.message).indexOf('conflict')>=0) continue; throw e; }       // another device saved first: merge again
+      }
+      if(seq===FAV.seq){ FAV.err=null; FAV.last=Date.now(); return; }
+    }
+    throw new Error('busy');
+  })().catch(function(e){ if(gen===FAV.gen) FAV.err=e; }).then(function(){ if(gen!==FAV.gen) return; FAV.job=null; var first=!FAV.ready; FAV.ready=true; favNote(); if(first) favShow(); });
+  FAV.job=job; return job;
+}
+function favNote(){ $('f-note').textContent = FAV.err ? 'Changes are saved on this device and will sync when Dropbox can be reached. ('+friendly(FAV.err)+')' : ''; }
+function favAgain(){ if(!document.hidden && !vaultLocked() && META && (FAV.err || Date.now()-FAV.last>30000)) favSync(); }
+document.addEventListener('visibilitychange', favAgain); window.addEventListener('online', favAgain);
+
+// what is stored with a star, so the Favorites screen needs nothing but this file
+function favConv(fname){ var i=convIndex(fname); return {c:fname, n:i>=0 ? META.conversations[i][1] : fname}; }
+function favMsg(fname, rid, el){
+  var ci=convIndex(fname), o={c:fname, r:rid, ts:0, who:'', x:''}, n, i, rows, row=null;
+  for(n=1;n<=META.shards && !row;n++){ rows=SH[n]||[]; for(i=0;i<rows.length;i++) if(rows[i][1]===rid && rows[i][0]===ci){ row=rows[i]; break; } }
+  if(row){ o.ts=row[2]; o.who=row[3]; o.x=row[4]; }
+  else for(n=1;n<=(META.media_shards||0) && !o.ts;n++){ rows=MD[n]||[]; for(i=0;i<rows.length;i++) if(rows[i][1]===rid && rows[i][0]===ci){ o.ts=rows[i][2]; break; } }
+  if(el){
+    var b=el.querySelector('.b'), s=el.querySelector('.s'), t=el.querySelector('.t');
+    if(!o.x && b) o.x=b.textContent.trim();
+    if(!o.who) o.who=s ? s.textContent : el.classList.contains('me') ? 'Me' : fmtName(favConv(fname).n);
+    if(!o.ts && t){ var d=Date.parse((t.getAttribute('title')||'').slice(0,19).replace(' ','T')); if(d) o.ts=Math.round(d/1000); }
+    if(!o.x) o.x = el.querySelector('.att img') ? 'Photo' : el.querySelector('.att video') ? 'Video' : el.querySelector('.att audio') ? 'Audio message' : 'Attachment';
+  }
+  if(o.x.length>400) o.x=o.x.slice(0,400)+'…';
+  return o;
+}
+function favRow(m){ var c=META.conversations[m[0]]; return {p:mediaPath(m), k:m[4], ts:m[2], c:c?c[0]:'', r:m[1]}; }
+function favMedia(key, path){
+  for(var n=1;n<=(META.media_shards||0);n++){ var rows=MD[n]||[]; for(var i=0;i<rows.length;i++) if('p:'+pkey(mediaPath(rows[i]))===key) return favRow(rows[i]); }
+  path=path||key.slice(2); return {p:path, k:/\.(mov|mp4|m4v|3gp)$/i.test(path)?'v':'i', ts:0, c:CV.fname||'', r:0};
+}
+function favPut(key, on, data){ var old=FAV.items[key]; FAV.items[key]=Object.assign({}, on ? data : {}, {on:on?1:0, t:Math.max(Date.now(), old ? (old.t||0)+1 : 0)}); FAV.seq++; }
+function favToggle(keys, el, path){
+  if(!META || vaultLocked()) return;
+  var on=!keys.every(favOn);
+  keys.forEach(function(k){
+    if(favOn(k)===on) return; var v=k.slice(2), data=null;
+    if(on) data = k.charAt(0)==='c' ? favConv(v) : k.charAt(0)==='p' ? favMedia(k, path) : favMsg(v.slice(0, v.lastIndexOf('/')), +v.slice(v.lastIndexOf('/')+1), el);
+    favPut(k, on, data);
+  });
+  favSaveLocal(); favMarks(); return favSync();
+}
+
+// --- stars on screen
+function starBtn(keys, what){ var on=keys.every(favOn); return '<button type="button" class="star'+(on?' on':'')+'" data-f="'+esc(keys.join('\n'))+'" aria-label="Favorite '+what+'" aria-pressed="'+on+'"></button>'; }
+function starRow(html, key){ return '<div class="rw">'+html+starBtn([key], key.charAt(0)==='c'?'conversation':'message')+'</div>'; }
+function favPaint(b){ var on=b.dataset.f.split('\n').every(favOn); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+function favLb(){ var b=$('lbf'); if(!b) return; var on=favOn(b.dataset.f); b.textContent=on?'\u2605 Favorite':'\u2606 Favorite'; b.setAttribute('aria-pressed', on); }
+function favMarks(){                                         // bring every star on screen up to date
+  document.querySelectorAll('.star[data-f]').forEach(favPaint); favLb();
+  [['#media .tile', MEDIA_HITS, 'i'], ['#b-body .tile', B.list, 'b'], ['#f-media .tile', FV.media, 'i']].forEach(function(x){ document.querySelectorAll(x[0]).forEach(function(t){ var m=x[1][+t.dataset[x[2]]]; t.classList.toggle('fav', !!m && favCls(m)!==''); }); });
+  var n=favCount(); $('favp').innerHTML='&#9733; Favorites'+(n?' ('+num(n)+')':''); favSub();
+}
+function favCount(){ var n=0; Object.keys(FAV.items).forEach(function(k){ if(FAV.items[k].on) n++; }); return n; }
+function favShow(){ favMarks(); if(!$('fview').classList.contains('hidden')) favDraw(); if(SEL.view) selBar(); }
+// A message that is only photos or videos stars those, so they land among the photos; anything with words stars the message.
+function wireStars(root){
+  root.querySelectorAll('.m').forEach(function(m){
+    var id=/^m(\d+)$/.exec(m.id); if(!id) return;
+    var b=m.querySelector('.b'), atts=m.querySelectorAll('.att'), media=m.querySelectorAll('.att img[data-path], .att video[data-path]'), only=media.length>0 && media.length===atts.length && !m.querySelector('a.file') && !(b && b.textContent.trim());
+    var keys=only ? Array.from(media, function(x){ return 'p:'+pkey(x.dataset.path); }) : ['m:'+CV.fname+'/'+id[1]];
+    var t=m.querySelector('.t'); if(!t){ t=document.createElement('div'); t.className='t'; m.appendChild(t); }
+    t.insertAdjacentHTML('beforeend', starBtn(keys, only ? (media[0].tagName==='VIDEO'?'video':'photo') : 'message'));
+  });
+}
+document.addEventListener('click', function(e){ var b=e.target.closest && e.target.closest('.star[data-f]'); if(!b) return; e.preventDefault(); favToggle(b.dataset.f.split('\n'), b.closest('.m')); });
+
+// --- many at once, from the selection bar
+function allFav(){ var all=SEL.set.size>0; SEL.set.forEach(function(it){ if(!favCls(it)) all=false; }); return all; }
+function selFav(){
+  var off=allFav(), items=Array.from(SEL.set), view=SEL.view, n=0;
+  items.forEach(function(it){ var k='p:'+pkey(mediaPath(it)); if(favOn(k)===!off) return; n++; favPut(k, !off, off ? null : favRow(it)); });
+  favSaveLocal(); favMarks(); var msg=num(n)+(off?' removed from favorites':' added to favorites'); selBar(msg);
+  favSync().then(function(){ if(FAV.err && SEL.view===view) selBar(msg+' on this device only for now'); });
+}
+
+// --- the Favorites screen. Taking a star away leaves the item in place, hollow, until the screen is opened again: a slip is one tap to undo.
+function favLists(){
+  var o={c:[], p:[], m:[]}; Object.keys(FAV.items).forEach(function(k){ var it=FAV.items[k]; if(it.on && o[k.charAt(0)]) o[k.charAt(0)].push(it); });
+  return o;
+}
+function favSub(){
+  var l=favLists(), p=[[l.c.length,'conversation'],[l.p.length,'photo or video','photos & videos'],[l.m.length,'message']].filter(function(x){ return x[0]; });
+  $('f-sub').textContent=p.map(function(x){ return num(x[0])+' '+(x[0]===1 ? x[1] : x[2]||x[1]+'s'); }).join(' · ');
+}
+function openFavs(part){ var back=$('fview').classList.contains('hidden') && FV.from; if(FV.part!==part) FV.y=0; FV.part=part; show('fview'); FV.from='#f'+(part?'/'+part:''); favDraw(); var y=back?FV.y:0; requestAnimationFrame(function(){ window.scrollTo(0, y); }); favAgain(); }
+function favDraw(){
+  var l=favLists(), n=l.c.length+l.p.length+l.m.length, part=FV.part, late=function(a,b){ return (b.ts||0)-(a.ts||0); };
+  favSub(); favNote();
+  var ready=!!META && (FAV.ready || n>0), none=$('f-none'), cnt={conversations:l.c.length, media:l.p.length, messages:l.m.length};
+  if(part && !cnt[part]) part=null;
+  none.classList.toggle('hidden', n>0 && ready); none.textContent = ready ? 'Nothing here yet. Tap \u2606 on a conversation, a photo, a video or a message to keep it here.' : 'Loading…';
+  $('f-pills').innerHTML = n && ready ? [[null,'All'],['conversations','Conversations'],['media','Photos & videos'],['messages','Messages']].filter(function(x){ return !x[0] || cnt[x[0]]; }).map(function(x){ return '<a href="#f'+(x[0]?'/'+x[0]:'')+'"'+(x[0]===part?' class="on"':'')+'>'+esc(x[1])+(x[0]?' ('+num(cnt[x[0]])+')':'')+'</a>'; }).join('') : '';
+  function on(id, name){ var y=ready && cnt[name]>0 && (!part || part===name); $(id).classList.toggle('hidden', !y); return y; }
+  if(on('fs-c','conversations')){
+    var cs=l.c.map(function(it){ var i=convIndex(it.c); return i>=0 ? META.conversations[i] : [it.c, it.n||it.c, '', 0, 0, 0]; }).sort(function(a,b){ return b[5]-a[5]; });
+    pager($('f-convs'), cs.length, part?200:10, 200, function(j){ return convRow(cs[j]); });
+  }
+  $('f-media-more').innerHTML='';
+  if(on('fs-p','media')){
+    FV.media=l.p.sort(late).map(function(it){ return [convIndex(it.c), it.r, it.ts, encodeURIComponent(it.p), it.k, String(it.p).split('/').pop()]; });
+    pager($('f-media'), FV.media.length, part?240:48, 240, function(j){ var m=FV.media[j]; return '<div class="tile'+(isPriv(mediaPath(m))?' priv':'')+favCls(m)+'" data-i="'+j+'">'+esc(m[5])+FAV_BADGE+(m[4]==='v'?'<span class="play">&#9654; video</span>':'')+'</div>'; }, $('f-media-more'), function(a, b){ var t=$('f-media').children; for(var j=a;j<b;j++) fObs.observe(t[j]); });
+  } else { FV.media=[]; $('f-media').innerHTML=''; }
+  if(on('fs-m','messages')){
+    var ms=l.m.sort(late);
+    pager($('f-msgs'), ms.length, 100, 200, function(j){ var it=ms[j], i=convIndex(it.c), nm=i>=0 ? META.conversations[i][1] : it.c; return starRow('<a class="row" href="#c/'+encodeURIComponent(it.c)+'/'+it.r+'"><div class="top"><span class="name">'+esc(fmtName(nm))+'</span><span class="when">'+dayTime(it.ts)+'</span></div><div class="snip"><b>'+esc(it.who)+':</b> '+esc(it.x)+'</div></a>', 'm:'+it.c+'/'+it.r); });
+  }
+}
+var fObs=new IntersectionObserver(function(es){ es.forEach(function(e){ if(!e.isIntersecting) return; fObs.unobserve(e.target); var m=FV.media[+e.target.dataset.i]; if(m) thumb(mediaPath(m)).then(function(src){ var img=new Image(); img.src=src; e.target.appendChild(img); }, function(){}); }); }, {rootMargin:'300px'});
+$('f-media').addEventListener('click', function(e){ var t=e.target.closest('.tile'); if(!t) return; var m=FV.media[+t.dataset.i]; if(m) openLb(mediaPath(m), m[4], lbCap(m, META.conversations[m[0]])); });
 
 // ------------------------------------------------------------------ account panel: profile, security, options
 var AC = {me:null, space:null, bio:false};
@@ -1365,13 +1559,17 @@ document.addEventListener('keydown', function(e){
 });
 
 // ------------------------------------------------------------------ routing
-function show(id){ if(SEL.view && SEL.view!==id) selEnd(); ['connect','index','conv','bview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
+function show(id){ if(SEL.view && SEL.view!==id) selEnd(); ['connect','index','conv','bview','fview'].forEach(function(v){ $(v).classList.toggle('hidden', v !== id); }); }
 var IDX_Y = 0;
 function route(){
   var h = location.hash;
   var m = h.match(/^#c\/([^\/]+)(?:\/(.+))?$/);
   var b = h.match(/^#b\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
   var cb = h.match(/^#cb\/([^\/]+)\/(photos|videos|links|audio)(?:\/(\d{4}))?$/);
+  var f = h.match(/^#f(?:\/(conversations|media|messages))?$/);
+  if (!$('fview').classList.contains('hidden')) FV.y = window.scrollY;
+  if (f) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openFavs(f[1] || null); return; }
+  if (!cb && !m) FV.from = null;
   if (cb) { openBrowse(kindOf(cb[2]), cb[3], decodeURIComponent(cb[1])); return; }
   if (b) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openBrowse(kindOf(b[1]), b[2]); return; }
   if (m) { if (!$('index').classList.contains('hidden')) IDX_Y = window.scrollY; openConv(decodeURIComponent(m[1]), m[2] ? decodeURIComponent(m[2]) : null); }
@@ -1394,7 +1592,7 @@ if (location.search.indexOf('mock=1') >= 0) {
     if (ep === 'users/get_space_usage') return {used:1.72e11, allocation:{allocated:2e12}};
     throw new Error('mock: ' + ep);
   };
-  uploadEnc = async function(){};
+  uploadEnc = async function(){}; uploadRev = async function(){ return null; };
   downloadEnc = async function(logical){ var r = await fetch(localUrl(await encPath(logical))); if (!r.ok) throw new Error(r.status + ' not_found ' + logical); return r.arrayBuffer(); };
   download = async function(path, as){ var r = await fetch(localUrl(path)); if (!r.ok) throw new Error(r.status + ' ' + path); return as === 'blob' ? r.blob() : r.text(); };
   window.__test = {saveFile: saveFile, setReadBytes: function(fn){ readBytes = fn; }};
