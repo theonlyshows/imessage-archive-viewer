@@ -75,6 +75,34 @@ try {
     check(!s.locked && !s.dlg, tag + 'the new passkey unlocks on the next load');
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: id });
   }
+  // password manager extensions: PRF is reported as enabled, but the output is not an ArrayBuffer
+  const { authenticatorId: xid } = await add(true);
+  await page.addInitScript(() => {
+    const get = navigator.credentials.get.bind(navigator.credentials);
+    navigator.credentials.get = async o => {
+      const c = await get(o), shape = localStorage.getItem('shape'), r = c.getClientExtensionResults();
+      if (shape === 'cancel' && r.prf) throw new DOMException('x', 'NotAllowedError');
+      if (!shape || !r.prf) return c;
+      const u = new Uint8Array(r.prf.results.first), b = btoa(String.fromCharCode(...u));
+      const first = { base64: b, base64url: b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''), array: [...u], object: { ...u }, view: u,
+        empty: {}, short: [1, 2, 3], junk: 'not a key!' }[shape];
+      c.getClientExtensionResults = () => ({ prf: shape === 'missing' ? {} : { results: { first } } });
+      return c;
+    };
+  });
+  const enroll = async shape => {
+    await go(); await page.evaluate(s => { localStorage.removeItem('enc_bio'); localStorage.setItem('shape', s); }, shape);
+    await go(); await page.fill('#pv-a', PASS); await click('Unlock'); await click('Set up'); return st();
+  };
+  for (const [shape, prf] of [['base64', true], ['base64url', true], ['array', true], ['object', true], ['view', true], ['empty', false], ['short', false], ['junk', false], ['missing', false]]) {
+    let s = await enroll(shape); const e = s.e;
+    await go(); s = await st();
+    check(!s.locked && !s.dlg && s.bio === prf, `[output=${shape}] sets up and unlocks on load, ${prf ? 'PRF key' : 'device key'}${e ? ': ' + e : ''}`);
+    if (prf) { await page.evaluate(() => localStorage.setItem('shape', '')); await go(); s = await st(); check(!s.locked && !s.dlg, `[output=${shape}] same key when the output is a normal ArrayBuffer`); }
+  }
+  let c = await enroll('cancel');
+  check(c.bio === null && c.dlg === 'on' && c.e === 'Not confirmed', '[cancelled] nothing is saved: "' + c.e + '"');
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: xid });
   await browser.close();
 } finally { srv.kill(); }
 console.log(fails ? `\n${fails} failing` : '\nall passing');
