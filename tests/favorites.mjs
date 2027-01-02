@@ -68,7 +68,7 @@ async function device(o) {
     if (!files[p]) return no();
     return dl ? route.fulfill({ status: 200, headers: cors, body: files[p].buf }) : route.fulfill({ status: 200, headers: cors, json: { rev: files[p].rev } });
   });
-  const page = await ctx.newPage(); page.on('pageerror', e => check(false, 'page error: ' + e.message));
+  const page = await ctx.newPage(); page.on('pageerror', e => check(false, 'page error: ' + e.stack));
   const unlock = async () => { await page.fill('#pv-a', PASS); await page.click('#pv button:has-text("Unlock")'); await page.waitForFunction(() => /conversations/.test(document.getElementById('stats').textContent)); await page.waitForTimeout(500); };
   await page.goto(`http://localhost:${port}/`); await unlock();
   return { ctx, page, unlock, go: async h => { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(450); }, wait: () => page.waitForTimeout(450), starred: s => page.locator(s).evaluateAll(l => l.map(e => e.classList.contains('on'))) };
@@ -76,11 +76,11 @@ async function device(o) {
 try {
   const a = await device({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), p = a.page;
   check(!files[FAV], 'opening the archive writes nothing'); await a.go('#f'); check(/Nothing here yet/.test(await p.textContent('#f-none')), 'the empty screen says how to start'); await a.go('');
-  await p.tap('#convs .rw >> nth=0 >> .star'); await a.wait(); check(same(on(), ['c:bob.html']) && !(await p.isVisible('#conv')), 'star on a conversation row, without opening it'); check(/Favorites \(1\)/.test(await p.textContent('#favp')), 'the menu shows the count');
+  await p.tap('#convs .rw >> nth=0 >> .star'); await a.wait(); check(same(on(), ['c:1']) && !(await p.isVisible('#conv')), 'star on a conversation row, without opening it'); check(/Favorites \(1\)/.test(await p.textContent('#favp')), 'the menu shows the count');
   await a.go('#c/' + encodeURIComponent(C[0])); check(same(await a.starred('#cv-fav'), [true]), 'the open conversation shows it too'); check(await p.locator('#thread .star').count() === 5, 'every message has a star, with or without a time line');
   await p.tap('#m2 .star'); await p.tap('#m1000 .star'); await p.tap('#m1002 .star'); await p.tap('#m5 .star'); await a.wait();
-  const kp = i => 'p:' + P(i).toLowerCase(); check(same(on(), ['c:bob.html', 'm:bob.html/2', 'm:bob.html/5', kp(0), kp(2)]), 'photo and video messages star the photo and video, messages with words star the message: ' + on());
-  const m2 = stored()['m:bob.html/2']; check(m2.x === 'Bring Mason <3' && m2.who === 'Me' && m2.ts === T0 - 400, 'the words, sender and time are kept with it');
+  const kp = i => 'p:' + P(i).toLowerCase(); check(same(on(), ['c:1', 'm:2', 'm:5', kp(0), kp(2)]), 'photo and video messages star the photo and video, messages with words star the message: ' + on());
+  const m2 = stored()['m:2']; check(m2.x === 'Bring Mason <3' && m2.who === 'Me' && m2.ts === T0 - 400, 'the words, sender and time are kept with it');
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/fav-conv.png' });
   await a.go('#b/photos'); check(await p.locator('#b-body .tile.fav').count() === 1, 'photo grid shows the star');
   await p.tap('#b-body .tile >> nth=1'); await p.waitForSelector('#lbf'); await p.tap('#lbf'); await a.wait(); check(on().includes(kp(1)) && /\u2605/.test(await p.textContent('#lbf')), 'star in the photo view'); await p.tap('#lbx');
@@ -93,7 +93,7 @@ try {
   await p.tap('#f-media .tile >> nth=0'); await p.waitForSelector('#lbf'); check(await p.isVisible('#lbm img'), 'a photo opens from Favorites'); await p.tap('#lbx');
   await p.tap('#f-msgs .row >> nth=1'); await a.wait(); check(await p.locator('#m2.hit').count() === 1, 'a message opens in its conversation'); check(/Favorites/.test(await p.textContent('#conv .back')), 'and back leads to Favorites'); await p.tap('#conv .back'); await a.wait(); check(await p.isVisible('#fview'), 'it does');
   await p.tap('#f-pills a:has-text("Messages")'); await a.wait(); check(!(await p.isVisible('#fs-p')) && await p.isVisible('#fs-m'), 'pills narrow it to one group'); await a.go('#f');
-  await p.tap('#f-msgs .star >> nth=0'); await a.wait(); check(!on().includes('m:bob.html/5') && await p.locator('#f-msgs .row').count() === 2, 'unstarring keeps the row until the next visit'); await p.tap('#f-msgs .star >> nth=0'); await a.wait(); check(on().includes('m:bob.html/5'), 'so it can be undone');
+  await p.tap('#f-msgs .star >> nth=0'); await a.wait(); check(!on().includes('m:5') && await p.locator('#f-msgs .row').count() === 2, 'unstarring keeps the row until the next visit'); await p.tap('#f-msgs .star >> nth=0'); await a.wait(); check(on().includes('m:5'), 'so it can be undone');
   // private
   await p.tap('#f-media .tile >> nth=0'); await p.waitForSelector('#lbp'); await p.tap('#lbp'); await p.fill('#pv-a', 'abcd'); await p.fill('#pv-b', 'abcd'); await p.click('#pv button:has-text("Save")'); await p.waitForTimeout(700); if (await p.isVisible('#pv')) await p.click('#pv button:has-text("Not now")'); await p.tap('#lbx'); await p.click('#fview .lockb'); await a.wait();
   check(await p.locator('#f-media .tile.priv').count() === 1, 'a private photo is blurred in Favorites'); await p.tap('#f-media .tile >> nth=0'); await p.waitForTimeout(200); check(await p.isVisible('#pv') && !(await p.isVisible('#lb')), 'and asks for the password'); await p.click('#pv button:has-text("Cancel")');
@@ -101,18 +101,31 @@ try {
   // a second device, and both changing things at the same moment
   const b = await device({ viewport: { width: 1180, height: 820 } }), q = b.page; await b.go('#f'); check(await q.locator('#f-media .tile').count() === 3 && await q.locator('#f-msgs .row').count() === 2, 'the second device shows the same favorites'); check(await q.locator('#f-media .tile.priv').count() === 1, 'and keeps private ones hidden');
   if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/fav-wide.png' });
-  await b.go(''); onUpload = () => { const it = stored(); it['m:ann & co.html/7'] = { on: 1, t: Date.now(), c: C[1], r: 7, ts: T0 - 50, who: 'Ann', x: 'Hello' }; put('viewer-favorites.json', JSON.stringify({ v: 1, items: it })); };
-  await q.click('#convs .rw >> nth=1 >> .star'); await b.wait(); check(on().includes('c:ann & co.html') && on().includes('m:ann & co.html/7'), 'a save that collides with another device keeps both changes');
-  await b.go('#c/' + encodeURIComponent(C[0])); await q.hover('#m2'); await q.click('#m2 .star'); await b.wait(); check(!on().includes('m:bob.html/2'), 'removed on one device');
-  await a.go(''); await p.tap('#convs .rw >> nth=1 >> .star'); await p.tap('#convs .rw >> nth=1 >> .star'); await a.wait(); check(!on().includes('m:bob.html/2') && on().includes('c:bob.html'), 'the other device does not bring it back');
+  await b.go(''); onUpload = () => { const it = stored(); it['m:7'] = { on: 1, t: Date.now(), c: C[1], r: 7, ts: T0 - 50, who: 'Ann', x: 'Hello' }; put('viewer-favorites.json', JSON.stringify({ v: 1, items: it })); };
+  await q.click('#convs .rw >> nth=1 >> .star'); await b.wait(); check(on().includes('c:7') && on().includes('m:7'), 'a save that collides with another device keeps both changes');
+  await b.go('#c/' + encodeURIComponent(C[0])); await q.hover('#m2'); await q.click('#m2 .star'); await b.wait(); check(!on().includes('m:2'), 'removed on one device');
+  await a.go(''); await p.tap('#convs .rw >> nth=1 >> .star'); await p.tap('#convs .rw >> nth=1 >> .star'); await a.wait(); check(!on().includes('m:2') && on().includes('c:1'), 'the other device does not bring it back');
   // offline: kept, encrypted, across a reload
   offline = true; await a.go('#c/' + encodeURIComponent(C[0])); await p.tap('#m1 .star'); await a.wait(); await a.go('#f'); check(/saved on this device/.test(await p.textContent('#f-note')), 'offline is said plainly');
   const plain = await p.evaluate(async () => { const db = await new Promise(r => { const o = indexedDB.open('imessage-archive', 1); o.onsuccess = () => r(o.result); }); const rec = await new Promise(r => { const g = db.transaction('files').objectStore('files').get('enc:viewer-favorites.json'); g.onsuccess = () => r(g.result); }); return new TextDecoder('latin1').decode(rec.buf).includes('cabin') || JSON.stringify(localStorage).includes('cabin'); }); check(!plain, 'the copy on the device is encrypted');
-  await p.reload(); await a.unlock(); check(await p.locator('#f-msgs .row:has-text("cabin")').count() === 1, 'an offline change survives a reload'); offline = false; await p.evaluate(() => window.dispatchEvent(new Event('online'))); await a.wait(); check(on().includes('m:bob.html/1') && await p.textContent('#f-note') === '', 'and is sent once back online');
+  await p.reload(); await a.unlock(); check(await p.locator('#f-msgs .row:has-text("cabin")').count() === 1, 'an offline change survives a reload'); offline = false; await p.evaluate(() => window.dispatchEvent(new Event('online'))); await a.wait(); check(on().includes('m:1') && await p.textContent('#f-note') === '', 'and is sent once back online');
   await p.evaluate(() => { location.hash = ''; }); await p.tap('#vlock'); check(!/cabin/.test(await p.evaluate(() => document.body.innerText + document.getElementById('fview').innerHTML)), 'locking clears the screen');
+  // the archiver can rename every page: a contact is renamed, and an earlier conversation shifts the numbers. Ids and paths stay.
+  const kept = { ...files }, R = ['c00002-robert.html', 'c00003-ann.html'], move = l => l.map(x => [x[0] + 1, ...x.slice(1)]);
+  delete files[opq('conversations/' + C[0])]; delete files[opq('conversations/' + C[1])]; put('conversations/' + R[0], dec(kept[opq('conversations/' + C[0])].buf)); put('conversations/' + R[1], dec(kept[opq('conversations/' + C[1])].buf));
+  put('search/meta.js', `ARCHIVE_META(${JSON.stringify({ conversations: [[C[0], 'Someone new', '+1999', 1, T0, T0, 0], [R[0], 'Robert', '+1555', 5, T0 - 9e6, T0, 0], [R[1], 'Ann', '+1666', 1, T0 - 9e6, T0 - 50, 0]], messages: 7, media: media.length, shards: 1, media_shards: 1, first: T0 - 9e6, last: T0, generated: 'later' })});`);
+  put('search/shard-0001.js', `ARCHIVE_SHARD(1,${JSON.stringify([[0, 5000, T0, 'New', 'first message'], ...move([[0, 1, T0 - 500, 'Bob', 'See you at the cabin'], [0, 2, T0 - 400, 'Me', 'Bring Mason <3'], [0, 5, T0 - 300, 'Me', 'with words'], [1, 7, T0 - 50, 'Ann', 'Hello']])])});`); put('search/media-0001.js', `ARCHIVE_MEDIA(1,${JSON.stringify(move(media))});`);
+  { const it = stored(); it['c:7'] = { ...it['c:7'], on: 1, t: Date.now() }; put('viewer-favorites.json', JSON.stringify({ v: 1, items: it })); }
+  const was = on(), d = await device({ viewport: { width: 390, height: 844 } }), v = d.page; await d.go('#f');
+  const names = await v.locator('#f-convs .name').allTextContents(); check(same(names.sort(), ['Ann', 'Robert']), 'after a rename the starred conversations are still the right ones: ' + names);
+  await v.click('#f-msgs .row:has-text("cabin")'); await d.wait(); check(await v.locator('#m1.hit').count() === 1 && await v.textContent('#cv-title') === 'Robert' && same(await d.starred('#m1 .star, #cv-fav'), [true, true]), 'a starred message opens on the renamed page, with its stars');
+  await d.go('#f'); await v.click('#f-media .tile >> nth=2'); await v.waitForSelector('#lbf'); check(/Robert/.test(await v.textContent('#lbc')), 'a starred photo names the right conversation'); await v.click('#lbx');
+  check(same(on(), was), 'nothing had to be rewritten'); await d.go(''); check(same(await v.locator('#convs .rw').evaluateAll(l => l.filter(e => e.querySelector('.star.on')).map(e => e.querySelector('.name').textContent).sort()), ['Ann', 'Robert']), 'a new conversation that took over the old file name is not starred');
+  await v.click('#convs .rw:has-text("Robert") .star'); await d.wait(); check(!on().includes('c:1') && on().includes('c:7'), 'and the star can be taken off under the new name');
+  for (const k of Object.keys(files)) if (k !== FAV && !kept[k]) delete files[k]; for (const k of Object.keys(kept)) if (k !== FAV) files[k] = kept[k];
   // a file that cannot be read is never replaced
   const junk = Buffer.from('not an archive file, but thirty-three bytes long'); files[FAV] = { rev: 'bad', buf: junk }; const c = await device({ viewport: { width: 390, height: 844 } }); await c.page.click('#convs .star >> nth=0'); await c.wait(); check(files[FAV].buf === junk, 'an unreadable favorites file is left alone');
-  delete files[FAV]; delete files[opq('viewer-private.json')]; check(JSON.stringify(Object.entries(files).map(([k, v]) => [k, v.rev])) === before, 'no archive file was touched');
+  delete files[FAV]; delete files[opq('viewer-private.json')]; check(JSON.stringify(Object.entries(files).map(([k, v]) => [k, v.rev]).sort()) === JSON.stringify(JSON.parse(before).sort()), 'no archive file was touched');
   await browser.close();
 } finally { srv.kill(); }
 console.log(fails ? `\n${fails} failing` : '\nall passing');
