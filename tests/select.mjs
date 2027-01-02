@@ -142,8 +142,8 @@ try {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/duo-${side}.png` });
       await page.tap('#b-sel'); await inside('the selection toolbar is', '#selbar button, #selbar .n'); await page.tap('#b-sel');
       await page.tap('#b-body .tile >> nth=0'); await inside('the photo view close button is', '#lbx'); await page.tap('#lbx');
-      await page.evaluate(() => { location.hash = '#c/bob.html'; }); await inside('a conversation is', '#conv .back, #conv .m, #conv .cvs button, #conv .cvs input');
-      await page.evaluate(() => { location.hash = ''; }); await inside('the main page is', '#index button, #index input, #index a, #stats');
+      await page.evaluate(() => { location.hash = '#c/bob.html'; }); await inside('a conversation is', '#conv .back, #conv .star, #conv .m, #conv .cvs button, #conv .cvs input');
+      await page.evaluate(() => { location.hash = ''; }); await inside('the main page is', '#index button, #index .star, #index input, #index a, #stats');
       await page.click('#acb'); await inside('the account panel is', '#ac .sheet'); await page.keyboard.press('Escape');
     }
   }
@@ -158,7 +158,7 @@ try {
       for (const [i, shape] of [[5, 'tall'], [6, 'wide'], [7, 'very tall']]) {
         await page.evaluate(i => document.querySelectorAll('#b-body .tile')[i].click(), i);
         await page.waitForFunction(() => { const m = document.querySelector('#lbm img'); return m && m.naturalWidth > 400 && document.getElementById('lbp'); }); await page.waitForTimeout(80);
-        const q = await page.evaluate(() => { const R = e => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }, m = document.querySelector('#lbm img'); return { img: R(m), ratio: m.naturalWidth / m.naturalHeight, ctl: [...document.querySelectorAll('#lbs,#lbp,#lbc a,#lbx')].map(e => [e.id || 'link', R(e)]) }; });
+        const q = await page.evaluate(() => { const R = e => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }, m = document.querySelector('#lbm img'); return { img: R(m), ratio: m.naturalWidth / m.naturalHeight, ctl: [...document.querySelectorAll('#lbs,#lbp,#lbf,#lbc a,#lbx')].map(e => [e.id || 'link', R(e)]) }; });
         for (const [id, c] of q.ctl) if (c.t < t || c.l < 0 || c.r > w - r || c.b > h - b) bad.push(`${shape}: ${id} off screen (${Math.round(c.t)}-${Math.round(c.b)} of ${h - b})`); else if (id !== 'lbx' && c.t < q.img.b - 1) bad.push(`${shape}: ${id} over the photo`);
         const iw = q.img.r - q.img.l, ih = q.img.b - q.img.t; if (q.img.t < t - 1 || Math.abs(iw / ih - q.ratio) > 0.03 || Math.max(iw / (w - r), ih / (h - t - b)) < 0.55) bad.push(`${shape}: photo ${Math.round(iw)}x${Math.round(ih)} at ${Math.round(q.img.t)}`);
         if (process.env.SHOTS && i === 5) await page.screenshot({ path: `${process.env.SHOTS}/view-${w}x${h}.png` });
